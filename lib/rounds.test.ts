@@ -1,0 +1,75 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { initial, mutate } from "./game.ts";
+import { applyMove, partyView, type PartyData } from "./rounds.ts";
+
+test("a legacy game survives a new round, stale submissions and a switch back", () => {
+  let data: PartyData = initial();
+  for (const value of ["Alex", "Sam"])
+    mutate(data, value, false, { action: "join", value });
+  mutate(data, "Alex", false, {
+    action: "completed",
+    id: data.players[0].cards[2].id,
+    people: [data.players[1].id],
+  });
+  const old = partyView(data, "Alex", false);
+  const start = {
+    action: "startRound",
+    value: "Tonight",
+    revision: old.revision,
+  };
+  assert.ok(applyMove(data, "Alex", false, start));
+  assert.equal(applyMove(data, "", true, start), undefined);
+  data = JSON.parse(JSON.stringify(data));
+  const live = partyView(data, "Alex", false);
+  assert.equal(live.remaining, 108);
+  assert.equal(live.me, undefined);
+  assert.deepEqual(live.players, []);
+  assert.deepEqual(live.saved, []);
+  assert.ok(
+    applyMove(data, "Alex", false, {
+      action: "join",
+      value: "Alex",
+      revision: old.revision,
+    }),
+  );
+  assert.equal(
+    applyMove(data, "Alex", false, {
+      action: "join",
+      value: "Alex",
+      revision: live.revision,
+    }),
+    undefined,
+  );
+  assert.equal(partyView(data, "Alex", false).players[0].score, 0);
+  assert.equal(
+    applyMove(data, "", true, {
+      action: "switchRound",
+      value: "Round 1",
+      revision: live.revision,
+    }),
+    undefined,
+  );
+  const back = partyView(data, "Alex", false);
+  assert.deepEqual(back.players, old.players);
+  assert.notEqual(back.revision, old.revision);
+});
+test("finished rounds can be saved, restored and cleared independently", () => {
+  const data: PartyData = initial();
+  data.finished = true;
+  data.rounds = 1;
+  const host = (action: string, value: string) =>
+    applyMove(data, "", true, {
+      action,
+      value,
+      revision: data.revision ?? "original",
+    });
+  assert.equal(host("startRound", "Practice"), undefined);
+  assert.equal(data.finished, false);
+  assert.equal(data.rounds, 1);
+  assert.ok(host("startRound", "practice"));
+  assert.equal(host("switchRound", "Round 1"), undefined);
+  assert.equal(data.finished, true);
+  assert.equal(host("reset", "RESET"), undefined);
+  assert.equal(data.saved?.[0].name, "Practice");
+});

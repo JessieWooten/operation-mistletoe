@@ -1,0 +1,73 @@
+import { initial, mutate, view, type Game, type Command } from "./game.ts";
+
+// Keep the active game at the top level so existing parties need no migration.
+type Saved = { name: string; game: Game };
+export type PartyData = Game & {
+  roundName?: string;
+  revision?: string;
+  saved?: Saved[];
+};
+export type Move = Command & { revision?: string };
+function current(data: PartyData): Saved {
+  const { players, phase, finished, rounds } = data;
+  return {
+    name: data.roundName ?? "Round 1",
+    game: { players, phase, finished, rounds },
+  };
+}
+export function applyMove(
+  data: PartyData,
+  token: string,
+  host: boolean,
+  cmd: Move,
+) {
+  if (cmd.revision !== (data.revision ?? "original"))
+    return "The round changed. Refresh to see the current game.";
+  if (cmd.action === "startRound" || cmd.action === "switchRound") {
+    if (!host) return "Host access required.";
+    const active = current(data);
+    const saved = data.saved ?? [];
+    const name = cmd.value?.trim().replace(/\s+/g, " ");
+    if (!name || name.length > 32)
+      return "Use a round name up to 32 characters.";
+    let next: Saved;
+    if (cmd.action === "startRound") {
+      if (
+        [active, ...saved].some(
+          (r) => r.name.toLowerCase() === name.toLowerCase(),
+        )
+      )
+        return "That round already exists.";
+      next = { name, game: { ...initial(), rounds: data.rounds } };
+    } else {
+      const found = saved.find((r) => r.name === name);
+      if (!found) return "Round not found.";
+      next = found;
+    }
+    Object.assign(data, next.game, {
+      roundName: next.name,
+      revision: crypto.randomUUID(),
+      saved: [active, ...saved.filter((r) => r !== next)],
+    });
+    return;
+  }
+  const error = mutate(data, token, host, cmd);
+  if (!error && host && cmd.action === "reset")
+    data.revision = crypto.randomUUID();
+  return error;
+}
+export function partyView(data: PartyData, token: string, host: boolean) {
+  return {
+    ...view(data, token, host),
+    roundName: data.roundName ?? "Round 1",
+    revision: data.revision ?? "original",
+    saved: host
+      ? (data.saved ?? []).map((r) => ({
+          name: r.name,
+          count: r.game.players.length,
+          finished: r.game.finished,
+        }))
+      : [],
+  };
+}
+export type PartyState = ReturnType<typeof partyView>;

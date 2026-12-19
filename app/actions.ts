@@ -2,9 +2,9 @@
 import { cookies } from "next/headers";
 import { createHash, randomUUID } from "node:crypto";
 import { update } from "@/lib/store";
-import { mutate, view, type Command } from "@/lib/game";
+import { applyMove, partyView, type Move } from "@/lib/rounds";
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
-export async function play(cmd: Command, admin = false) {
+export async function play(cmd: Move, admin = false) {
   try {
     const jar = await cookies();
     const opts = {
@@ -31,10 +31,10 @@ export async function play(cmd: Command, admin = false) {
     const result = await update(
       ["login", "read"].includes(cmd.action)
         ? undefined
-        : (g) => mutate(g, token, host, cmd),
+        : (g) => applyMove(g, token, host, cmd),
     );
     if (!result.body) return { error: result.error };
-    return { state: view(result.body, token, host) };
+    return { state: partyView(result.body, token, host) };
   } catch (e) {
     console.error(e);
     return {

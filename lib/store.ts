@@ -1,6 +1,7 @@
 import { drizzle } from "drizzle-orm/neon-http";
 import { sql } from "drizzle-orm";
-import { initial, type Game } from "./game.ts";
+import type { PartyData as Game } from "./rounds.ts";
+import { initial } from "./game.ts";
 
 async function connect() {
   if (process.env.DATABASE_URL) {

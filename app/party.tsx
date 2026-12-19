@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import type { State, Command } from "@/lib/game";
+import type { PartyState as State, Move as Command } from "@/lib/rounds";
 import { play } from "./actions";
 const levels = ["", "Easy", "Medium", "Hard"];
 export default function Party({ admin = false }: { admin?: boolean }) {
@@ -15,6 +15,7 @@ export default function Party({ admin = false }: { admin?: boolean }) {
   const [ready, loaded] = useState(false),
     [url, link] = useState("");
   const pending = useRef(false);
+  const revision = useRef<string | undefined>(undefined);
   const run = useCallback(
     async (cmd: Command) => {
       if (pending.current) return;
@@ -25,10 +26,18 @@ export default function Party({ admin = false }: { admin?: boolean }) {
         warn("");
       }
       try {
-        const r = await play(cmd, admin);
+        const r = await play({ ...cmd, revision: revision.current }, admin);
         if (r.error) {
           warn(r.error);
           return;
+        }
+        if (r.state?.revision !== revision.current) {
+          revision.current = r.state?.revision;
+          advance(0);
+          show("Missions");
+          pick(undefined);
+          choose("");
+          warn("");
         }
         set(r.state);
         if (!read) {
@@ -128,7 +137,12 @@ export default function Party({ admin = false }: { admin?: boolean }) {
           </button>
         </aside>
       )}
-      <fieldset disabled={busy}>
+      {s && (
+        <p>
+          Current round · <b>{s.roundName}</b>
+        </p>
+      )}
+      <fieldset key={s?.revision} disabled={busy}>
         {!ready ? (
           <p>Checking in…</p>
         ) : !s || (!admin && !me && !s.finished) ? (
@@ -188,6 +202,57 @@ export default function Party({ admin = false }: { admin?: boolean }) {
         ) : admin ? (
           <section className="paper">
             <h2>Mission Control</h2>
+            <details>
+              <summary>Manage rounds</summary>
+              <p>
+                Everyone follows the same QR code. Starting a round saves this
+                one and gives everyone a fresh deck and scores. Players join
+                again.
+              </p>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const value = String(
+                    new FormData(e.currentTarget).get("round"),
+                  ).trim();
+                  if (
+                    confirm(
+                      "Start “" +
+                        value +
+                        "” for everyone and save the current round?",
+                    )
+                  )
+                    run({ action: "startRound", value });
+                }}
+              >
+                <label>
+                  New round name
+                  <input
+                    required
+                    name="round"
+                    maxLength={32}
+                    placeholder="Practice or Christmas party"
+                  />
+                </label>
+                <button className="red">Start new round</button>
+              </form>
+              {s.saved.length > 0 && <small>Saved rounds</small>}
+              {s.saved.map((r) => (
+                <button
+                  key={r.name}
+                  onClick={() =>
+                    confirm(
+                      "Switch everyone to “" +
+                        r.name +
+                        "”? The current round will be saved.",
+                    ) && run({ action: "switchRound", value: r.name })
+                  }
+                >
+                  Switch to {r.name} · {r.count} players
+                  {r.finished ? " · Finished" : ""}
+                </button>
+              ))}
+            </details>
             {!s.finished ? (
               <>
                 <p>
@@ -293,15 +358,16 @@ export default function Party({ admin = false }: { admin?: boolean }) {
                 <button
                   onClick={() => {
                     if (
-                      prompt("Type RESET to permanently clear this party.") ===
-                      "RESET"
+                      prompt(
+                        "Type RESET to permanently clear only this round.",
+                      ) === "RESET"
                     ) {
                       advance(0);
                       run({ action: "reset", value: "RESET" });
                     }
                   }}
                 >
-                  Clear party
+                  Clear current round
                 </button>
               </>
             )}

@@ -1,0 +1,516 @@
+"use client";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { QRCodeSVG } from "qrcode.react";
+import type { State, Command } from "@/lib/game";
+import { play } from "./actions";
+const levels = ["", "Easy", "Medium", "Hard"];
+export default function Party({ admin = false }: { admin?: boolean }) {
+  const [s, set] = useState<State>(),
+    [error, warn] = useState(""),
+    [busy, wait] = useState(false);
+  const [tab, show] = useState("Missions"),
+    [id, pick] = useState<number>(),
+    [mode, choose] = useState(""),
+    [index, advance] = useState(0);
+  const [ready, loaded] = useState(false),
+    [url, link] = useState("");
+  const pending = useRef(false);
+  const run = useCallback(
+    async (cmd: Command) => {
+      if (pending.current) return;
+      pending.current = true;
+      const read = cmd.action === "read";
+      if (!read) {
+        wait(true);
+        warn("");
+      }
+      try {
+        const r = await play(cmd, admin);
+        if (r.error) {
+          warn(r.error);
+          return;
+        }
+        set(r.state);
+        if (!read) {
+          pick(undefined);
+          choose("");
+          if (cmd.action === "completed")
+            import("canvas-confetti").then((m) =>
+              m.default({ disableForReducedMotion: true }),
+            );
+        }
+      } catch {
+        warn("Connection lost. Refresh and check your card.");
+      } finally {
+        loaded(true);
+        wait(false);
+        pending.current = false;
+      }
+    },
+    [admin],
+  );
+  useEffect(() => {
+    const refresh = () => {
+      if (!document.hidden) void run({ action: "read" });
+    };
+    const hide = () => {
+      if (document.hidden) {
+        pick(undefined);
+        choose("");
+        show("Missions");
+      } else refresh();
+    };
+    linkOrigin();
+    function linkOrigin() {
+      link(window.location.origin);
+    }
+    refresh();
+    document.addEventListener("visibilitychange", hide);
+    const timer = setInterval(refresh, 15000);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", hide);
+    };
+  }, [run]);
+  const me = s?.players.find((p) => p.id === s.me);
+  const name = (key: string) => s?.players.find((p) => p.id === key)?.name;
+  const all =
+    s?.players.flatMap((p) =>
+      p.cards.map((c) => ({ ...c, agent: p.name, key: p.id })),
+    ) ?? [];
+  const reveals = all.filter(
+    (c) => c.status === "completed" || c.status === "caught",
+  );
+  const reveal = reveals[index];
+  const card = me?.cards.find((c) => c.id === id && c.status === "active");
+  const ranks = s?.players.map((p, i) => (
+    <div className="row" key={p.id}>
+      <b>
+        {i + 1}. {p.name}
+      </b>
+      <span>{p.score} pts</span>
+    </div>
+  ));
+  const rules = (
+    <details>
+      <summary>How to play</summary>
+      <p>
+        Open a seal to read a secret task. Try all three in any order. Finish
+        before the final gift opens. Each tier allows {s?.rounds ?? 2} attempts.
+        Your first skip is free while spares last. Further skips use an attempt.
+      </p>
+      <p>
+        Mark a success with at least one guest who saw or heard you. They won’t
+        be notified. Wait five minutes between successes.
+      </p>
+      <p>
+        Suspect someone? Say “That’s your mission!” and name the task before
+        they finish. Two guesses per person, on the honor system. If caught,
+        record who guessed it. They earn one point.
+      </p>
+    </details>
+  );
+  return (
+    <main>
+      <header>
+        ✦ &nbsp; NORTH POLE &nbsp; · &nbsp; SECRET AFFAIRS &nbsp; ✦
+      </header>
+      {error && (
+        <aside role="alert">
+          {error}{" "}
+          <button
+            onClick={() => {
+              warn("");
+              run({ action: "read" });
+            }}
+          >
+            Retry
+          </button>
+        </aside>
+      )}
+      <fieldset disabled={busy}>
+        {!ready ? (
+          <p>Checking in…</p>
+        ) : !s || (!admin && !me && !s.finished) ? (
+          <section className="paper welcome">
+            <div className="stamp">
+              ★<br />
+              NP
+              <br />❄
+            </div>
+            <small>{admin ? "Host access" : "Classified invitation"}</small>
+            <h1>
+              {admin ? (
+                "Mission Control"
+              ) : (
+                <>
+                  Operation
+                  <br />
+                  <em>Mistletoe</em>
+                </>
+              )}
+            </h1>
+            <p>
+              {admin
+                ? "Enter the host password."
+                : "Three secret missions. One Christmas party. Can you pull them off without getting caught?"}
+            </p>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                run({
+                  action: admin ? "login" : "join",
+                  value: String(new FormData(e.currentTarget).get("value")),
+                });
+              }}
+            >
+              <label>
+                {admin ? "Password" : "Agent name"}
+                <input
+                  name="value"
+                  required
+                  maxLength={admin ? 128 : 24}
+                  placeholder={admin ? "••••••" : "First name or nickname"}
+                  type={admin ? "password" : "text"}
+                />
+              </label>
+              <button className="red">
+                {admin ? "Enter mission control" : "Get my missions  →"}
+              </button>
+            </form>
+            {!admin && (
+              <>
+                <small>{s?.players.length ?? 0} agents recruited</small>
+                {rules}
+              </>
+            )}
+          </section>
+        ) : admin ? (
+          <section className="paper">
+            <h2>Mission Control</h2>
+            {!s.finished ? (
+              <>
+                <p>
+                  {s.players.length} agents · {s.remaining} undealt ·{" "}
+                  {reveals.length} attempts
+                </p>
+                <label>
+                  Attempts per tier
+                  <select
+                    disabled={!!s.players.length}
+                    value={s.rounds}
+                    onChange={(e) =>
+                      run({ action: "rounds", value: e.target.value })
+                    }
+                  >
+                    <option value="1">1 each · 3 total</option>
+                    <option value="2">2 each · 6 total</option>
+                  </select>
+                </label>
+                <label>
+                  Prioritize new missions for
+                  <select
+                    value={s.phase}
+                    onChange={(e) =>
+                      run({ action: "phase", value: e.target.value })
+                    }
+                  >
+                    {s.phases.map((x) => (
+                      <option key={x}>{x}</option>
+                    ))}
+                  </select>
+                </label>
+                <details className="qr">
+                  <summary>Display party QR</summary>
+                  <h2>Operation Mistletoe</h2>
+                  <p>Scan to receive your secret missions.</p>
+                  <QRCodeSVG value={url} size={230} marginSize={4} />
+                  <p>{url}</p>
+                  <button onClick={() => print()}>Print sign</button>
+                </details>
+                {s.players.map((p) => (
+                  <details key={p.id}>
+                    <summary>
+                      {p.name} · {p.done} completed · {p.score} pts
+                    </summary>
+                    {p.cards
+                      .filter((c) => c.status !== "active")
+                      .map((c) => (
+                        <button
+                          key={c.id}
+                          onClick={() =>
+                            confirm(
+                              "Reopen this assignment and withdraw its active replacement?",
+                            ) && run({ action: "undo", id: c.id, value: p.id })
+                          }
+                        >
+                          Undo {c.status} · {c.title}
+                        </button>
+                      ))}
+                    <button
+                      onClick={() =>
+                        confirm("Delete this agent and their results?") &&
+                        run({ action: "remove", value: p.id })
+                      }
+                    >
+                      Remove {p.name}
+                    </button>
+                  </details>
+                ))}
+                <button
+                  className="red"
+                  onClick={() =>
+                    confirm("End play and share results with guests?") &&
+                    run({ action: "end" })
+                  }
+                >
+                  Begin the great reveal
+                </button>
+              </>
+            ) : (
+              <>
+                <small>The great reveal</small>
+                {reveal ? (
+                  <>
+                    <h2>
+                      {reveal.agent} · {reveal.title}
+                    </h2>
+                    <p>{reveal.description}</p>
+                    <p>
+                      {reveal.status === "caught"
+                        ? "Caught by"
+                        : "Witnessed by"}{" "}
+                      {reveal.people.map(name).join(", ")}
+                    </p>
+                    <button onClick={() => advance(index + 1)}>Next →</button>
+                  </>
+                ) : (
+                  <>
+                    {ranks}
+                    <button onClick={() => advance(0)}>Replay reveal</button>
+                  </>
+                )}
+                <button
+                  onClick={() => {
+                    if (
+                      prompt("Type RESET to permanently clear this party.") ===
+                      "RESET"
+                    ) {
+                      advance(0);
+                      run({ action: "reset", value: "RESET" });
+                    }
+                  }}
+                >
+                  Clear party
+                </button>
+              </>
+            )}
+            <button onClick={() => run({ action: "logout" })}>Sign out</button>
+          </section>
+        ) : s.finished ? (
+          <section className="paper">
+            <small>Final standings</small>
+            <h2>That’s a wrap!</h2>
+            {ranks}
+            {["done", "catches", "watched"].map((k, i) => {
+              const field = k as "done" | "catches" | "watched";
+              const high = Math.max(0, ...s.players.map((p) => p[field]));
+              return (
+                high > 0 && (
+                  <p key={k}>
+                    <b>
+                      {
+                        [
+                          "Most missions",
+                          "Best detective",
+                          "Most unsuspecting",
+                        ][i]
+                      }
+                    </b>
+                    <br />
+                    {s.players
+                      .filter((p) => p[field] === high)
+                      .map((p) => p.name)
+                      .join(", ")}{" "}
+                    · {high}
+                  </p>
+                )
+              );
+            })}
+            {reveals.map((c) => (
+              <details key={c.id}>
+                <summary>
+                  {c.agent} · {c.title}
+                </summary>
+                <p>{c.description}</p>
+                {c.status === "caught" ? "Caught" : "Seen"} by{" "}
+                {c.people.map(name).join(", ")}
+              </details>
+            ))}
+          </section>
+        ) : (
+          me && (
+            <>
+              <h2>Agent {me.name}</h2>
+              <small>
+                {me.score} points · {me.done} completed · {me.catches} catches
+              </small>
+              <nav>
+                {["Missions", "History", "Rankings"].map((t) => (
+                  <button
+                    key={t}
+                    aria-pressed={tab === t}
+                    onClick={() => {
+                      show(t);
+                      pick(undefined);
+                      choose("");
+                      warn("");
+                    }}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </nav>
+              {tab === "Rankings" ? (
+                <section className="paper">{ranks}</section>
+              ) : tab === "History" ? (
+                <section className="paper">
+                  <h2>Field notes</h2>
+                  {!me.cards.some((c) => c.status !== "active") && (
+                    <p>Your finished missions will appear here.</p>
+                  )}
+                  {me.cards
+                    .filter((c) => c.status !== "active")
+                    .map((c) => (
+                      <details key={c.id}>
+                        <summary>
+                          {c.title} · {c.status}
+                        </summary>
+                        <p>{c.description}</p>
+                        {c.status === "completed"
+                          ? "+" + c.points + " · Seen by "
+                          : c.status === "caught"
+                            ? "Caught by "
+                            : ""}
+                        {c.people.map(name).join(", ")}
+                      </details>
+                    ))}
+                </section>
+              ) : card ? (
+                <section className="paper">
+                  <small>
+                    {levels[card.points]} · {card.points} pts
+                  </small>
+                  <h2>{card.title}</h2>
+                  <p>{card.description}</p>
+                  <button
+                    onClick={() => {
+                      pick(undefined);
+                      choose("");
+                    }}
+                  >
+                    Hide mission
+                  </button>
+                  {!mode ? (
+                    <>
+                      <button
+                        className="red"
+                        onClick={() => choose("completed")}
+                      >
+                        Mission complete
+                      </button>
+                      <button onClick={() => choose("caught")}>
+                        I got caught
+                      </button>
+                      <button
+                        className="plain"
+                        onClick={() => choose("skipped")}
+                      >
+                        Skip mission
+                      </button>
+                    </>
+                  ) : (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        run({
+                          action: mode,
+                          id,
+                          people: new FormData(e.currentTarget)
+                            .getAll("people")
+                            .map(String),
+                        });
+                      }}
+                    >
+                      <p>
+                        {mode === "skipped"
+                          ? me.cards.some((c) => c.status === "skipped")
+                            ? "This skip uses an attempt."
+                            : "First skip is free if a spare is available."
+                          : mode === "completed"
+                            ? "Who saw or heard you?"
+                            : "Who caught you?"}
+                      </p>
+                      {mode !== "skipped" &&
+                        (s.players.length === 1 ? (
+                          <p>Waiting for another guest to join…</p>
+                        ) : (
+                          s.players
+                            .filter((p) => p !== me)
+                            .map((p) => (
+                              <label className="person" key={p.id}>
+                                <input
+                                  type={
+                                    mode === "caught" ? "radio" : "checkbox"
+                                  }
+                                  name="people"
+                                  value={p.id}
+                                />
+                                {p.name}
+                              </label>
+                            ))
+                        ))}
+                      <button className="red">Confirm · {mode}</button>
+                      <button type="button" onClick={() => choose("")}>
+                        Cancel
+                      </button>
+                    </form>
+                  )}
+                </section>
+              ) : (
+                <>
+                  {[1, 2, 3].map((n) => {
+                    const c = me.cards.find(
+                      (c) => c.points === n && c.status === "active",
+                    );
+                    return (
+                      <button
+                        key={n}
+                        disabled={!c}
+                        className="envelope"
+                        onClick={() => pick(c?.id)}
+                      >
+                        <span className="seal">❄</span>
+                        <strong>{levels[n]}</strong>
+                        <small>
+                          {c
+                            ? n +
+                              " pt" +
+                              (n === 1 ? "" : "s") +
+                              " · Tap to open"
+                            : "Finished"}
+                        </small>
+                      </button>
+                    );
+                  })}
+                  {rules}
+                </>
+              )}
+            </>
+          )
+        )}
+      </fieldset>
+      <footer>❄ &nbsp; Operation Mistletoe &nbsp; ❄</footer>
+    </main>
+  );
+}

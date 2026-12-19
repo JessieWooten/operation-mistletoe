@@ -1,3 +1,4 @@
+import { identities, assignIdentities } from "./identities.ts";
 import { deck } from "./deck.ts";
 export type Card = {
   id: number;
@@ -5,8 +6,15 @@ export type Card = {
   people: string[];
   at?: number;
   free?: boolean;
+  skipBonus?: boolean;
 };
-type Player = { id: string; name: string; token: string; cards: Card[] };
+type Player = {
+  alias?: string;
+  id: string;
+  name: string;
+  token: string;
+  cards: Card[];
+};
 export type Game = {
   players: Player[];
   phase: string;
@@ -30,27 +38,61 @@ export type Command = {
   people?: string[];
 };
 export const phases = ["Arrival", "Games", "Dinner", "Exchange"];
+// A skipped card stays in its owner's history but becomes available to others.
+function reservedIds(g: Game) {
+  return new Set(
+    g.players.flatMap((p) =>
+      p.cards.filter((c) => c.status !== "skipped").map((c) => c.id),
+    ),
+  );
+}
 function deal(g: Game, p: Player, points: number) {
-  const used = new Set(g.players.flatMap((x) => x.cards.map((c) => c.id)));
+  const used = reservedIds(g);
+  for (const card of p.cards) used.add(card.id);
   const pool = deck.filter((d) => d.points === points && !used.has(d.id));
   const preferred = pool.filter((d) => d.phase === g.phase);
   const options = preferred.length ? preferred : pool.filter((d) => !d.phase);
   if (!options.length) return false;
+  const id = options[Math.floor(Math.random() * options.length)].id;
+  // Snapshot eligibility so removing a former player cannot change a score.
+  const skipBonus = g.players.some(
+    (other) =>
+      other !== p &&
+      other.cards.some((c) => c.id === id && c.status === "skipped"),
+  );
   p.cards.push({
-    id: options[Math.floor(Math.random() * options.length)].id,
+    id,
+    skipBonus,
     status: "active",
     people: [],
   });
   return true;
 }
-function resultCount(g: Game) {
-  return g.players.reduce(
-    (count, p) =>
-      count +
-      p.cards.filter((c) => c.status === "completed" || c.status === "caught")
-        .length,
-    0,
+function resolution(g: Game, p: Player, card: Card, skip: boolean) {
+  const tier = deck[card.id].points;
+  const free = skip && !p.cards.some((c) => c.status === "skipped" && c.free);
+  const spent = p.cards.filter(
+    (c) => deck[c.id].points === tier && c.status !== "active" && !c.free,
+  ).length;
+  return { free, replace: spent + Number(!free) < g.rounds };
+}
+function stepCount(g: Game) {
+  return (
+    2 * g.players.length +
+    g.players.reduce(
+      (count, p) =>
+        count +
+        p.cards.filter((c) => c.status === "completed" || c.status === "caught")
+          .length,
+      0,
+    )
   );
+}
+function missionValue(card: Card) {
+  return deck[card.id].points + Number(!!card.skipBonus);
+}
+function totalPoints(wins: Card[], catches: number) {
+  return wins.reduce((sum, card) => sum + missionValue(card), catches);
 }
 function awards(g: Game) {
   const cards = g.players.flatMap((p) => p.cards);
@@ -70,7 +112,7 @@ function awards(g: Game) {
       ).length,
       hard: wins.filter((c) => deck[c.id].points === 3).length,
       unique: new Set(wins.flatMap((c) => c.people)).size,
-      points: catches + wins.reduce((sum, c) => sum + deck[c.id].points, 0),
+      points: totalPoints(wins, catches),
     };
   });
   const categories = [
@@ -113,14 +155,14 @@ export function mutate(
   const p = g.players.find((x) => x.token === token);
   if (host) {
     if (action === "end" && !g.finished) {
-      g.revealIndex = resultCount(g) ? 0 : null;
+      g.revealIndex = stepCount(g) ? 0 : null;
       g.finished = true;
       return;
     }
     if (g.finished && action === "nextReveal") {
       if (g.revealIndex == null || id !== g.revealIndex)
         return "The reveal moved. Refresh to continue.";
-      g.revealIndex = id + 1 < resultCount(g) ? id + 1 : null;
+      g.revealIndex = id + 1 < stepCount(g) ? id + 1 : null;
       if (g.revealIndex === null && awards(g).length) g.awardIndex = 0;
       return;
     }
@@ -135,7 +177,7 @@ export function mutate(
       g.awardIndex == null &&
       action === "replay" &&
       g.revealIndex == null &&
-      resultCount(g)
+      stepCount(g)
     ) {
       g.revealIndex = 0;
       return;
@@ -146,6 +188,7 @@ export function mutate(
       return;
     }
     if (action === "remove" && !g.finished) {
+      assignIdentities(g);
       g.players = g.players.filter((x) => x.id !== value);
       for (const player of g.players)
         for (const c of player.cards)
@@ -170,6 +213,8 @@ export function mutate(
       if (!owner || !card) return "Card not found.";
       if (owner.cards.some((c) => c.at && card.at && c.at > card.at))
         return "Undo the most recent result first.";
+      if (card.status === "skipped" && reservedIds(g).has(card.id))
+        return "Another guest has already received this mission. It can’t be reopened.";
       const next = owner.cards.find(
         (c) =>
           c.id !== id &&
@@ -196,6 +241,7 @@ export function mutate(
     if (g.players.length >= 15) return "All 15 spots are filled.";
     const player = { name, id: crypto.randomUUID(), token, cards: [] };
     g.players.push(player);
+    assignIdentities(g);
     for (const n of [1, 2, 3])
       if (!deal(g, player, n)) return "Deck exhausted. Ask the host for help.";
     return;
@@ -223,32 +269,28 @@ export function mutate(
     )
   )
     return "Wait five minutes between successful missions.";
+  const { free, replace } = resolution(g, p, card, action === "skipped");
+  if (action === "skipped" && value && value !== (free ? "free" : "paid"))
+    return "Your skip allowance changed. Refresh and confirm again.";
+  // Pick the replacement before committing so a failed deal cannot charge a skip.
+  if (replace && !deal(g, p, deck[card.id].points))
+    return "No eligible replacement at this difficulty. Your card and attempts are unchanged.";
   card.status = action;
   card.at = Date.now();
   card.people = people;
-  const tier = deck[card.id].points;
-  const same = p.cards.filter((c) => deck[c.id].points === tier);
-  // Protect every guest's regular attempts even if all skips target one tier.
-  const spare =
-    deck.filter((d) => d.points === tier && !d.phase).length - 15 * g.rounds;
-  const taken = g.players
-    .flatMap((x) => x.cards)
-    .filter((c) => c.free && deck[c.id].points === tier).length;
-  card.free =
-    action === "skipped" &&
-    p.cards.filter((c) => c.status === "skipped").length === 1 &&
-    taken < spare;
-  if (same.filter((c) => !c.free).length < g.rounds) deal(g, p, tier);
+  card.free = free;
 }
-export function view(g: Game, token: string, host: boolean) {
+function rankedPlayers(g: Game) {
+  const names = identities(g);
   const all = g.players.flatMap((x) => x.cards);
-  const players = g.players
-    .map((x) => {
+  return g.players
+    .map((x, i) => {
       const catches = all.filter(
         (c) => c.status === "caught" && c.people.includes(x.id),
       ).length;
       const completed = x.cards.filter((c) => c.status === "completed");
       return {
+        alias: names[i],
         id: x.id,
         name: x.name,
         catches,
@@ -256,30 +298,93 @@ export function view(g: Game, token: string, host: boolean) {
           (c) => c.status === "completed" && c.people.includes(x.id),
         ).length,
         done: completed.length,
-        score: catches + completed.reduce((s, c) => s + deck[c.id].points, 0),
-        cards:
-          x.token === token || host || g.finished
-            ? x.cards
-                .filter(
-                  (c) =>
-                    !g.finished ||
-                    c.status === "completed" ||
-                    c.status === "caught",
-                )
-                .map((c) => ({ ...deck[c.id], ...c }))
-            : [],
+        score: totalPoints(completed, catches),
+        cards: x.cards
+          .filter(
+            (c) =>
+              !g.finished || c.status === "completed" || c.status === "caught",
+          )
+          .map((c) => ({
+            ...deck[c.id],
+            ...c,
+            value: missionValue(c),
+            skip: c.status === "active" ? resolution(g, x, c, true) : undefined,
+          })),
       };
     })
-    .sort((a, b) => b.score - a.score);
-  // Only release a card to guests once the host has moved past it on TV.
+    .sort((a, b) => b.score - a.score || a.alias.localeCompare(b.alias, "en"));
+}
+
+// The host, TV and phones all use this same sequence, including agents with
+// no resolved missions. The winner is introduced last.
+function sequence(players: ReturnType<typeof rankedPlayers>) {
+  return [...players].reverse().flatMap((p) => [
+    { kind: "guess" as const, alias: p.alias },
+    { kind: "identity" as const, alias: p.alias, agent: p.name },
+    ...p.cards.map((card) => ({
+      kind: "mission" as const,
+      alias: p.alias,
+      agent: p.name,
+      card,
+    })),
+  ]);
+}
+
+export function view(g: Game, token: string, host: boolean) {
+  const ranked = rankedPlayers(g);
   const index = g.finished ? (g.revealIndex ?? null) : null;
-  if (!host && index !== null) {
-    let released = index;
-    for (const player of players) {
-      player.cards = player.cards.slice(0, released);
-      released -= player.cards.length;
-    }
-  }
+  const steps = g.finished ? sequence(ranked) : [];
+  const step = index === null ? undefined : steps[index];
+  const mine = g.players.find((p) => p.token === token);
+  const roster =
+    host || mine || g.finished
+      ? g.players
+          .map(({ id, name }) => ({ id, name }))
+          .sort((a, b) => a.name.localeCompare(b.name))
+      : [];
+  const published = steps.slice(0, index ?? steps.length);
+  const released = new Set(
+    published.flatMap((s) => (s.kind === "mission" ? [s.card.id] : [])),
+  );
+  const known = new Set(
+    published.filter((s) => s.kind === "identity").map((s) => s.alias),
+  );
+  // Guest ranking keys never match the real IDs used by the witness picker.
+  const players = ranked.map((p) => {
+    const self = mine?.id === p.id;
+    const visible = host || known.has(p.alias);
+    return {
+      ...p,
+      id: host ? p.id : p.alias,
+      name: visible ? p.name : p.alias,
+      cards: host
+        ? p.cards
+        : g.finished
+          ? p.cards.filter((c) => released.has(c.id))
+          : self
+            ? p.cards
+            : [],
+    };
+  });
+  const me = players.find((_, i) => ranked[i].id === mine?.id)?.id;
+  const stage =
+    host && step
+      ? step.kind === "mission"
+        ? {
+            kind: step.kind,
+            agent: step.agent,
+            alias: step.alias,
+            title: step.card.title,
+            description: step.card.description,
+            bonusEarned:
+              step.card.status === "completed" && !!step.card.skipBonus,
+            caught: step.card.status === "caught",
+            people: step.card.people
+              .map((id) => roster.find((p) => p.id === id)?.name)
+              .filter(Boolean),
+          }
+        : step
+      : undefined;
   const results = g.finished ? awards(g) : [];
   const awardIndex = g.awardIndex ?? null;
   return {
@@ -292,15 +397,18 @@ export function view(g: Game, token: string, host: boolean) {
           ? results
           : results.slice(0, awardIndex + Number(host)),
     revealIndex: index,
-    revealCount: g.finished ? resultCount(g) : 0,
+    revealCount: steps.length,
+    stage,
+    roster,
+    realName: mine?.name,
     players,
-    me: g.players.find((x) => x.token === token)?.id,
+    me,
     phase: g.phase,
     finished: g.finished,
     rounds: g.rounds,
     host,
     phases,
-    remaining: deck.length - all.length,
+    remaining: deck.length - reservedIds(g).size,
   };
 }
 export type State = ReturnType<typeof view>;

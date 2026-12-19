@@ -124,8 +124,8 @@ test("public display only returns ranked names and points even after reveal", ()
     round: "Round 1",
     finished: true,
     players: [
-      { name: "Kit", score: 3 },
-      { name: "Jo", score: 0 },
+      { name: data.players[1].alias, realName: "Kit", score: 3 },
+      { name: data.players[0].alias, realName: "Jo", score: 0 },
     ],
   });
 });
@@ -150,17 +150,32 @@ test("TV shows one card, phones get only previous cards, host advances exactly o
   const host = (action: string, id?: number) =>
     mutate(data, "", true, { action, id });
   host("end");
-  assert.equal(scoreboard(data).reveal?.agent, "Jo");
-  assert.deepEqual(scoreboard(data).reveal?.people, ["Kit"]);
+  const guess = scoreboard(data).reveal;
+  assert.equal(guess?.kind, "guess");
+  assert.equal(guess?.alias, b.alias);
+  assert.equal(guess?.agent, undefined);
   assert.equal(guest().length, 0);
   assert.ok(mutate(data, "Kit", false, { action: "nextReveal", id: 0 }));
   assert.equal(host("nextReveal", 0), undefined);
   assert.ok(host("nextReveal", 0));
-  assert.equal(guest().length, 1);
-  assert.equal(guest()[0].status, "completed");
-  assert.equal(scoreboard(data).reveal?.caught, true);
-  assert.deepEqual(scoreboard(data).reveal?.people, ["Jo"]);
+  assert.equal(scoreboard(data).reveal?.agent, "Kit");
   host("nextReveal", 1);
+  const caught = scoreboard(data).reveal;
+  assert.ok(caught?.kind === "mission");
+  assert.equal(caught.caught, true);
+  assert.deepEqual(caught.people, ["Jo"]);
+  assert.equal(guest().length, 0);
+  host("nextReveal", 2);
+  assert.equal(guest().length, 1);
+  assert.equal(guest()[0].status, "caught");
+  assert.equal(scoreboard(data).reveal?.kind, "guess");
+  host("nextReveal", 3);
+  assert.equal(scoreboard(data).reveal?.agent, "Jo");
+  host("nextReveal", 4);
+  const success = scoreboard(data).reveal;
+  assert.ok(success?.kind === "mission");
+  assert.deepEqual(success.people, ["Kit"]);
+  host("nextReveal", 5);
   assert.equal(guest().length, 2);
   assert.equal(scoreboard(data).reveal, undefined);
   assert.equal(scoreboard(data).award?.title, "Silent Night");
@@ -192,7 +207,8 @@ test("awards share ties, skip empty categories, and survive switching rounds", (
   assert.equal(scoreboard(data).activity?.completed, 2);
   assert.equal(scoreboard(data).award, undefined);
   mutate(data, "", true, { action: "end" });
-  for (const id of [0, 1]) mutate(data, "", true, { action: "nextReveal", id });
+  for (const id of [0, 1, 2, 3, 4, 5])
+    mutate(data, "", true, { action: "nextReveal", id });
   assert.equal(scoreboard(data).award?.total, 4);
   assert.deepEqual(scoreboard(data).award?.winners, ["Jo", "Kit"]);
   applyMove(data, "", true, {
@@ -207,4 +223,42 @@ test("awards share ties, skip empty categories, and survive switching rounds", (
     value: "Round 1",
   });
   assert.equal(scoreboard(data).award?.number, 1);
+});
+
+test("legacy guests get unique stable aliases and a separate real-name witness list", () => {
+  const data: PartyData = initial();
+  for (let i = 0; i < 15; i++)
+    mutate(data, "session" + i, false, { action: "join", value: "Person" + i });
+  for (const p of data.players) delete p.alias;
+  const before = structuredClone(data);
+  const live = scoreboard(data);
+  assert.deepEqual(data, before);
+  assert.equal(new Set(live.players.map((p) => p.name)).size, 15);
+  assert.equal(JSON.stringify(live).includes("Person"), false);
+  const guest = partyView(data, "session0", false);
+  assert.equal(guest.realName, "Person0");
+  assert.equal(guest.roster.length, 15);
+  assert.equal(guest.players.filter((p) => p.cards.length).length, 1);
+  for (const player of guest.players) {
+    assert.equal(player.name, player.alias);
+    assert.ok(!guest.roster.some((w) => w.id === player.id));
+  }
+  const host = partyView(data, "", true);
+  assert.equal(guest.me, host.players.find((p) => p.name === "Person0")?.alias);
+  const removed = data.players[0].id;
+  mutate(data, "", true, { action: "remove", value: removed });
+  const after = partyView(data, "", true);
+  for (const p of after.players)
+    assert.equal(p.alias, host.players.find((q) => q.id === p.id)?.alias);
+});
+test("agents without results get a guessing screen and an identity reveal", () => {
+  const data = initial();
+  mutate(data, "guest", false, { action: "join", value: "Casey" });
+  mutate(data, "", true, { action: "end" });
+  assert.equal(scoreboard(data).reveal?.kind, "guess");
+  mutate(data, "", true, { action: "nextReveal", id: 0 });
+  assert.equal(scoreboard(data).reveal?.agent, "Casey");
+  mutate(data, "", true, { action: "nextReveal", id: 1 });
+  assert.equal(scoreboard(data).players[0].realName, "Casey");
+  assert.equal(scoreboard(data).award, undefined);
 });

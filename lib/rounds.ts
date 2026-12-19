@@ -83,28 +83,18 @@ export type PartyState = ReturnType<typeof partyView>;
 
 // Project only public fields, even after the reveal or on a host's device.
 export function scoreboard(data: PartyData) {
-  const { players, revealIndex, revealCount, awardIndex, awardCount, awards } =
-    view(data, "", true);
-  const currentCard =
-    revealIndex === null
-      ? undefined
-      : players.flatMap((p) =>
-          p.cards.map((card) => ({ agent: p.name, card })),
-        )[revealIndex];
-  const card = currentCard?.card;
+  const {
+    players,
+    stage,
+    revealIndex,
+    revealCount,
+    awardIndex,
+    awardCount,
+    awards,
+  } = view(data, "", true);
   const reveal =
-    currentCard && card && revealIndex !== null
-      ? {
-          number: revealIndex + 1,
-          total: revealCount,
-          agent: currentCard.agent,
-          title: card.title,
-          description: card.description,
-          caught: card.status === "caught",
-          people: card.people
-            .map((id) => players.find((p) => p.id === id)?.name)
-            .filter(Boolean),
-        }
+    stage && revealIndex !== null
+      ? { ...stage, number: revealIndex + 1, total: revealCount }
       : undefined;
   return {
     reveal,
@@ -124,6 +114,10 @@ export function scoreboard(data: PartyData) {
         },
     round: data.roundName ?? "Round 1",
     finished: data.finished,
-    players: players.map(({ name, score }) => ({ name, score })),
+    players: players.map(({ name, alias, score }) => ({
+      name: alias,
+      realName: data.finished && revealIndex === null ? name : undefined,
+      score,
+    })),
   };
 }

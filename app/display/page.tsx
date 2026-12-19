@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, useLayoutEffect, useRef } from "react";
 import { QRCodeSVG } from "qrcode.react";
+import { DecodedName } from "../decoded-name";
 import { readScores } from "../actions";
 import styles from "./screen.module.css";
 
@@ -159,29 +160,46 @@ export default function Display() {
           <span>{offline ? "Reconnecting…" : scores?.round}</span>
         </div>
         <article
-          key={reveal.number}
+          key={reveal.kind === "mission" ? reveal.number : reveal.alias}
           className={styles.reveal}
           aria-live="polite"
         >
-          <div className={styles.agent}>Agent {reveal.agent}</div>
-          <h1>{reveal.title}</h1>
-          <p>{reveal.description}</p>
-          <div className={styles.outcome}>
-            <strong>
-              {reveal.caught ? "Caught!" : "Mission accomplished"}
-            </strong>
-            {reveal.people.length > 0 && (
-              <div>
-                {reveal.caught ? "Caught by" : "Witnessed by"}{" "}
-                {reveal.people.join(", ")}
+          {reveal.kind !== "mission" ? (
+            <>
+              <div className={styles.agent}>
+                {reveal.kind === "guess"
+                  ? "Classified identity"
+                  : "Identity revealed"}
               </div>
-            )}
-          </div>
+              <h1>{reveal.alias}</h1>
+              <DecodedName key={reveal.number} name={reveal.agent} />
+            </>
+          ) : (
+            <>
+              <div className={styles.agent}>
+                {reveal.alias} · {reveal.agent}
+              </div>
+              <h1>{reveal.title}</h1>
+              <p>{reveal.description}</p>
+              <div className={styles.outcome}>
+                <strong>
+                  {reveal.caught ? "Caught!" : "Mission accomplished"}
+                </strong>
+                {reveal.bonusEarned && <div>+1 skip bonus</div>}
+                {reveal.people.length > 0 && (
+                  <div>
+                    {reveal.caught ? "Caught by" : "Witnessed by"}{" "}
+                    {reveal.people.join(", ")}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
         </article>
         <div className={styles.bottom}>
           <span>Operation Mistletoe</span>
           <span>
-            Mission {reveal.number} of {reveal.total}
+            Reveal {reveal.number} of {reveal.total}
           </span>
         </div>
       </main>
@@ -242,7 +260,7 @@ export default function Display() {
                   <ol key={start} start={start + 1}>
                     {players
                       .slice(start, start + split)
-                      .map(({ name, score }, i) => {
+                      .map(({ name, score, realName }, i) => {
                         const rank =
                           players.findIndex((p) => p.score === score) + 1;
                         return (
@@ -259,7 +277,14 @@ export default function Display() {
                             <span className={styles.rank}>
                               {rank === 1 && score > 0 ? "♛" : rank}
                             </span>
-                            <span className={styles.name}>{name}</span>
+                            <span className={styles.name}>
+                              {name}
+                              {realName && (
+                                <span className={styles.realName}>
+                                  {realName}
+                                </span>
+                              )}
+                            </span>
                             {(event?.gains.get(name) ?? 0) > 0 && (
                               <span key={event?.key} className={styles.bonus}>
                                 +{event?.gains.get(name)}

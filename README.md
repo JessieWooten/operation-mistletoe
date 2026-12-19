@@ -2,6 +2,12 @@
 
 Use Node 24 and pnpm. Run `pnpm install`, put a private `HOST_PASSWORD` in .env.local and start `pnpm dev`. The guest page is / and Mission Control is /host. Local sessions use .party.sqlite unless DATABASE_URL is provided.
 
+## Secret identities
+
+Each guest gets a unique emoji and codename. The rankings show codenames, with your own row highlighted. Pick witnesses and catchers by their real names. Hosts can expand a player in Mission Control to check their identity.
+
+During the finale, let guests guess each codename before pressing **Reveal identity**. Use **Next** to show that agent’s resolved cards, then move to the next agent. Everyone gets a turn, starting with the lowest score. Final standings show both names.
+
 ## Practice before guests arrive
 
 Use /host → Manage rounds → Start new round to create Practice. After testing, create Christmas party the same way. The existing game is Round 1. Each new round starts at Arrival with the current attempts setting, all 108 cards available, and no players. One round is active for everyone. The QR stays the same and open pages follow within 15 seconds. Switching back restores previous results and players on the same browser while the cookie is valid. Saved rounds remain in the database.
@@ -11,7 +17,7 @@ Use /host → Manage rounds → Start new round to create Practice. After testin
 1. Import this project into Vercel. Connect a Neon Postgres database and verify that DATABASE_URL and a strong HOST_PASSWORD are set for production. Redeploy after changing variables. The first request creates the mistletoe table. Use a dedicated database or branch for previews so they cannot change the live party.
 2. Open /host on the public production domain, choose one or two attempts per difficulty before anyone joins, then expand Display party QR and print. Test scanning with a phone on cellular. A localhost QR only works on the computer running the app.
 3. Use a first name or nickname. Keep using the same browser. The guest cookie lasts 24 hours. Removing an agent deletes their results, including catch points they awarded. To correct a report, undo the latest result first.
-4. Switch phases as the night progresses. Matching cards get priority on new deals. Active cards stay in place. Witnesses and accusations use the honor system. First skips are free while spare cards remain in that tier. A later skip consumes an attempt. No more than 15 players.
+4. Switch phases as the night progresses. Matching cards get priority on new deals. Active cards stay in place. Witnesses and accusations use the honor system. Each guest gets one free skip per round across all difficulties. Every later skip consumes an attempt at that difficulty. If attempts remain, the replacement is a different card of the same difficulty. Skipped cards return to the pool for other guests only. A guest who completes a reassigned card earns a single extra point, even if multiple guests skipped it. Skipping or getting caught earns no bonus. A host cannot undo a skip once the mission is in use by another guest. No more than 15 players.
 5. Begin the great reveal after White Elephant. This locks play and starts the TV reveal on /display. Use Next in /host to advance. Phones get each card after it leaves the TV. Select Begin awards on the last card, use Next award to present each category, then Show final standings. Ties share an award and empty categories are skipped. To clear an active or finished game, expand **Reset game**, type `RESET` and select **Reset current round**. This deletes the current players and results, restores the deck and returns to Arrival with two attempts per tier. Saved rounds and the QR link stay intact.
 
 ## Development

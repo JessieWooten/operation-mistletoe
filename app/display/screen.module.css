@@ -286,3 +286,14 @@
     animation: none;
   }
 }
+.name:has(.realName) {
+  font-size: 0.78em;
+  line-height: 1.15;
+}
+.realName {
+  display: block;
+  font-size: 0.86em;
+  color: var(--gold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

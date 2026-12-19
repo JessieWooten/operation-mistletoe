@@ -252,14 +252,14 @@ aside {
 
 .briefing {
   width: min(92vw, 430px);
-  max-height: 90dvh;
+  max-height: 94dvh;
   border: 0;
-  padding: 24px;
+  padding: 18px;
   text-align: center;
 }
 .briefing[open] {
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
 }
 .briefing::backdrop {
   background: #031d19d9;
@@ -272,9 +272,103 @@ body:has(.briefing[open]) {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-.instructions p {
+.identity-card {
+  margin-top: 8px;
+  background: var(--pine);
+  color: var(--paper);
+  padding: 15px 8px;
+  border-radius: 10px;
+  outline: 1px solid #ba955c;
+  outline-offset: -5px;
+  font-size: 14px;
+}
+.identity-card small {
+  color: var(--gold);
+  letter-spacing: 0.11em;
+}
+.identity-card b {
+  display: block;
+  margin: 5px 0;
+  font: bold clamp(23px, 7vw, 30px) Georgia;
+}
+.briefing h2 {
+  font-size: 28px;
+  margin: 4px 0 14px;
+}
+.play-steps {
+  list-style: none;
+  counter-reset: step;
+  padding: 0;
+  margin: 0;
+  text-align: left;
+}
+details .play-steps {
+  margin-top: 16px;
+}
+.play-steps li {
+  counter-increment: step;
+  position: relative;
+  padding: 0 0 9px 32px;
+}
+.play-steps li + li {
+  border-top: 1px solid #bda06c66;
+  padding-top: 9px;
+}
+.play-steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  background: var(--red);
+  color: white;
+  width: 24px;
+  border-radius: 50%;
+  text-align: center;
+  font: bold 14px/24px system-ui;
+}
+.play-steps h3 {
+  font: bold 17px/24px system-ui;
+  margin: 0;
+}
+.play-steps p {
+  font: 15px/1.4 system-ui;
+  margin: 4px 0 0;
+}
+.briefing form {
+  padding-top: 6px;
+}
+@media (max-height: 650px) {
+  .briefing {
+    padding: 16px;
+  }
+  .briefing h2 {
+    margin: 8px 0;
+    font-size: 23px;
+  }
+  .identity-card {
+    padding: 10px 6px;
+  }
+}
+.own-rank {
+  background: #efd18a66;
+  padding: 6px;
+  border-radius: 6px;
+}
+.decoded-name {
+  margin: 0.6em auto;
+  padding-top: 0.5em;
+  border-top: 1px solid #ba955c;
   font:
-    17px/1.4 Georgia,
-    serif;
-  margin: 0 0 14px;
+    bold clamp(24px, 4vw, 76px)/1.15 ui-monospace,
+    monospace;
+  color: var(--red);
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
+}
+.paper .decoded-name {
+  font-size: 28px;
+}
+#name-hint {
+  margin: 0 0 12px;
+  text-align: left;
+  font: 15px/1.4 system-ui;
 }

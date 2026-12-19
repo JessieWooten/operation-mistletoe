@@ -355,22 +355,40 @@ export default function Party({ admin = false }: { admin?: boolean }) {
                     <button onClick={() => advance(0)}>Replay reveal</button>
                   </>
                 )}
-                <button
-                  onClick={() => {
-                    if (
-                      prompt(
-                        "Type RESET to permanently clear only this round.",
-                      ) === "RESET"
-                    ) {
-                      advance(0);
-                      run({ action: "reset", value: "RESET" });
-                    }
-                  }}
-                >
-                  Clear current round
-                </button>
               </>
             )}
+            <details>
+              <summary>Reset game</summary>
+              <p>
+                Permanently remove all {s.players.length} players, missions and
+                scores from “{s.roundName}”? This restores all 108 cards, the
+                Arrival phase and two attempts per tier. Saved rounds stay
+                intact.
+              </p>
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const value = String(
+                    new FormData(event.currentTarget).get("confirmation"),
+                  );
+                  run({ action: "reset", value });
+                }}
+              >
+                <label>
+                  Type RESET to confirm
+                  <input
+                    name="confirmation"
+                    required
+                    pattern="RESET"
+                    autoComplete="off"
+                    autoCapitalize="characters"
+                  />
+                </label>
+                <button className="red" type="submit">
+                  Reset current round
+                </button>
+              </form>
+            </details>
             <button onClick={() => run({ action: "logout" })}>Sign out</button>
           </section>
         ) : s.finished ? (

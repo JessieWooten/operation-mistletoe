@@ -51,7 +51,8 @@ export function mutate(
       g.finished = true;
       return;
     }
-    if (action === "reset" && value === "RESET" && g.finished) {
+    if (action === "reset") {
+      if (value !== "RESET") return "Type RESET to confirm.";
       Object.assign(g, initial());
       return;
     }

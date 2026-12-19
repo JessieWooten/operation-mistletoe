@@ -73,3 +73,36 @@ test("finished rounds can be saved, restored and cleared independently", () => {
   assert.equal(host("reset", "RESET"), undefined);
   assert.equal(data.saved?.[0].name, "Practice");
 });
+
+test("only a confirmed host reset clears live play and invalidates old submissions", () => {
+  const data: PartyData = {
+    ...initial(),
+    roundName: "Practice",
+    phase: "Games",
+    rounds: 1,
+  };
+  for (const value of ["Sam", "Alex"])
+    mutate(data, value, false, { action: "join", value });
+  mutate(data, "Sam", false, {
+    action: "completed",
+    id: data.players[0].cards[0].id,
+    people: [data.players[1].id],
+  });
+  const before = structuredClone(data);
+  const reset = { action: "reset", value: "RESET", revision: "original" };
+  assert.ok(applyMove(data, "Sam", false, reset));
+  assert.ok(applyMove(data, "", true, { ...reset, value: "" }));
+  assert.deepEqual(data, before);
+  assert.equal(applyMove(data, "", true, reset), undefined);
+  const fresh = partyView(data, "Sam", false);
+  assert.equal(fresh.roundName, "Practice");
+  assert.equal(fresh.remaining, 108);
+  assert.equal(fresh.phase, "Arrival");
+  assert.equal(fresh.rounds, 2);
+  assert.equal(fresh.finished, false);
+  assert.deepEqual(fresh.players, []);
+  const join = { action: "join", value: "Sam", revision: fresh.revision };
+  assert.equal(applyMove(data, "Sam", false, join), undefined);
+  assert.ok(applyMove(data, "", true, reset));
+  assert.equal(data.players.length, 1);
+});

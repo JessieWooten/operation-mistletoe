@@ -14,16 +14,15 @@ export async function play(cmd: Move, admin = false) {
       path: "/",
       maxAge: 86400,
     };
-    const pass = process.env.HOST_PASSWORD;
-    const key = pass ? hash("host:" + pass) : "";
+    // Temporary party PIN until a host password is configured.
+    const pass = process.env.HOST_PASSWORD || "1225";
+    const key = hash("host:" + pass);
     if (cmd.action === "login") {
-      if (!pass)
-        return { error: "Set HOST_PASSWORD to enable Mission Control." };
       if (cmd.value !== pass) return { error: "Incorrect password." };
       jar.set("control", key, opts);
     }
     if (cmd.action === "logout") jar.delete("control");
-    const host = !!admin && !!key && jar.get("control")?.value === key;
+    const host = !!admin && jar.get("control")?.value === key;
     if (admin && !host) return { login: true };
     const session = jar.get("agent")?.value || randomUUID();
     const token = hash(session);

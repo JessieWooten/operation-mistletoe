@@ -118,6 +118,7 @@ test("public display only returns ranked names and points even after reveal", ()
   });
   data.finished = true;
   assert.deepEqual(scoreboard(data), {
+    reveal: undefined,
     round: "Round 1",
     finished: true,
     players: [
@@ -125,4 +126,44 @@ test("public display only returns ranked names and points even after reveal", ()
       { name: "Jo", score: 0 },
     ],
   });
+});
+
+test("TV shows one card, phones get only previous cards, host advances exactly once", () => {
+  const data: PartyData = initial();
+  for (const value of ["Jo", "Kit"])
+    mutate(data, value, false, { action: "join", value });
+  const [a, b] = data.players;
+  mutate(data, "Jo", false, {
+    action: "completed",
+    id: a.cards[2].id,
+    people: [b.id],
+  });
+  mutate(data, "Kit", false, {
+    action: "caught",
+    id: b.cards[0].id,
+    people: [a.id],
+  });
+  const guest = () =>
+    partyView(data, "Kit", false).players.flatMap((p) => p.cards);
+  const host = (action: string, id?: number) =>
+    mutate(data, "", true, { action, id });
+  host("end");
+  assert.equal(scoreboard(data).reveal?.agent, "Jo");
+  assert.deepEqual(scoreboard(data).reveal?.people, ["Kit"]);
+  assert.equal(guest().length, 0);
+  assert.ok(mutate(data, "Kit", false, { action: "nextReveal", id: 0 }));
+  assert.equal(host("nextReveal", 0), undefined);
+  assert.ok(host("nextReveal", 0));
+  assert.equal(guest().length, 1);
+  assert.equal(guest()[0].status, "completed");
+  assert.equal(scoreboard(data).reveal?.caught, true);
+  assert.deepEqual(scoreboard(data).reveal?.people, ["Jo"]);
+  host("nextReveal", 1);
+  assert.equal(guest().length, 2);
+  assert.equal(scoreboard(data).reveal, undefined);
+  host("replay");
+  assert.equal(scoreboard(data).reveal?.number, 1);
+  mutate(data, "", true, { action: "reset", value: "RESET" });
+  host("end");
+  assert.equal(scoreboard(data).reveal, undefined);
 });

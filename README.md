@@ -12,7 +12,7 @@ Use /host → Manage rounds → Start new round to create Practice. After testin
 2. Open /host on the public production domain, choose one or two attempts per difficulty before anyone joins, then expand Display party QR and print. Test scanning with a phone on cellular. A localhost QR only works on the computer running the app.
 3. Use a first name or nickname. Keep using the same browser. The guest cookie lasts 24 hours. Removing an agent deletes their results, including catch points they awarded. To correct a report, undo the latest result first.
 4. Switch phases as the night progresses. Matching cards get priority on new deals. Active cards stay in place. Witnesses and accusations use the honor system. First skips are free while spare cards remain in that tier. A later skip consumes an attempt. No more than 15 players.
-5. Begin the great reveal after White Elephant. This locks play and makes all completed and caught cards visible. Present the results from /host. To clear an active or finished game, expand **Reset game**, type `RESET` and select **Reset current round**. This deletes the current players and results, restores the deck and returns to Arrival with two attempts per tier. Saved rounds and the QR link stay intact.
+5. Begin the great reveal after White Elephant. This locks play and starts the TV reveal on /display. Use Next in /host to advance. Phones get each card after it leaves the TV. Select Show final standings to release the last card and awards. To clear an active or finished game, expand **Reset game**, type `RESET` and select **Reset current round**. This deletes the current players and results, restores the deck and returns to Arrival with two attempts per tier. Saved rounds and the QR link stay intact.
 
 ## Development
 

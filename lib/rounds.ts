@@ -12,7 +12,13 @@ function current(data: PartyData): Saved {
   const { players, phase, finished, rounds } = data;
   return {
     name: data.roundName ?? "Round 1",
-    game: { players, phase, finished, rounds },
+    game: {
+      players,
+      phase,
+      finished,
+      rounds,
+      revealIndex: data.revealIndex ?? null,
+    },
   };
 }
 export function applyMove(
@@ -45,6 +51,7 @@ export function applyMove(
       next = found;
     }
     Object.assign(data, next.game, {
+      revealIndex: next.game.revealIndex ?? null,
       roundName: next.name,
       revision: crypto.randomUUID(),
       saved: [active, ...saved.filter((r) => r !== next)],
@@ -74,8 +81,30 @@ export type PartyState = ReturnType<typeof partyView>;
 
 // Project only public fields, even after the reveal or on a host's device.
 export function scoreboard(data: PartyData) {
-  const { players } = view(data, "", false);
+  const { players, revealIndex, revealCount } = view(data, "", true);
+  const currentCard =
+    revealIndex === null
+      ? undefined
+      : players.flatMap((p) =>
+          p.cards.map((card) => ({ agent: p.name, card })),
+        )[revealIndex];
+  const card = currentCard?.card;
+  const reveal =
+    currentCard && card && revealIndex !== null
+      ? {
+          number: revealIndex + 1,
+          total: revealCount,
+          agent: currentCard.agent,
+          title: card.title,
+          description: card.description,
+          caught: card.status === "caught",
+          people: card.people
+            .map((id) => players.find((p) => p.id === id)?.name)
+            .filter(Boolean),
+        }
+      : undefined;
   return {
+    reveal,
     round: data.roundName ?? "Round 1",
     finished: data.finished,
     players: players.map(({ name, score }) => ({ name, score })),

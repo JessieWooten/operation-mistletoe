@@ -10,8 +10,7 @@ export default function Party({ admin = false }: { admin?: boolean }) {
     [busy, wait] = useState(false);
   const [tab, show] = useState("Missions"),
     [id, pick] = useState<number>(),
-    [mode, choose] = useState(""),
-    [index, advance] = useState(0);
+    [mode, choose] = useState("");
   const [ready, loaded] = useState(false),
     [url, link] = useState("");
   const pending = useRef(false);
@@ -33,7 +32,7 @@ export default function Party({ admin = false }: { admin?: boolean }) {
         }
         if (r.state?.revision !== revision.current) {
           revision.current = r.state?.revision;
-          advance(0);
+
           show("Missions");
           pick(undefined);
           choose("");
@@ -58,6 +57,7 @@ export default function Party({ admin = false }: { admin?: boolean }) {
     },
     [admin],
   );
+  const revealing = s?.revealIndex != null;
   useEffect(() => {
     const refresh = () => {
       if (!document.hidden) void run({ action: "read" });
@@ -75,12 +75,12 @@ export default function Party({ admin = false }: { admin?: boolean }) {
     }
     refresh();
     document.addEventListener("visibilitychange", hide);
-    const timer = setInterval(refresh, 15000);
+    const timer = setInterval(refresh, revealing ? 3000 : 15000);
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", hide);
     };
-  }, [run]);
+  }, [run, revealing]);
   const me = s?.players.find((p) => p.id === s.me);
   const name = (key: string) => s?.players.find((p) => p.id === key)?.name;
   const all =
@@ -90,7 +90,7 @@ export default function Party({ admin = false }: { admin?: boolean }) {
   const reveals = all.filter(
     (c) => c.status === "completed" || c.status === "caught",
   );
-  const reveal = reveals[index];
+  const reveal = s?.revealIndex == null ? undefined : reveals[s.revealIndex];
   const card = me?.cards.find((c) => c.id === id && c.status === "active");
   const ranks = s?.players.map((p, i) => (
     <div className="row" key={p.id}>
@@ -333,8 +333,9 @@ export default function Party({ admin = false }: { admin?: boolean }) {
                 <button
                   className="red"
                   onClick={() =>
-                    confirm("End play and share results with guests?") &&
-                    run({ action: "end" })
+                    confirm(
+                      "Lock scores and show the first mission on the party display?",
+                    ) && run({ action: "end" })
                   }
                 >
                   Begin the great reveal
@@ -355,12 +356,30 @@ export default function Party({ admin = false }: { admin?: boolean }) {
                         : "Witnessed by"}{" "}
                       {reveal.people.map(name).join(", ")}
                     </p>
-                    <button onClick={() => advance(index + 1)}>Next →</button>
+                    <small>
+                      On TV · {(s.revealIndex ?? 0) + 1} of {s.revealCount}
+                    </small>
+                    <button
+                      onClick={() =>
+                        run({
+                          action: "nextReveal",
+                          id: s.revealIndex ?? undefined,
+                        })
+                      }
+                    >
+                      {s.revealIndex === s.revealCount - 1
+                        ? "Show final standings"
+                        : "Next →"}
+                    </button>
                   </>
                 ) : (
                   <>
                     {ranks}
-                    <button onClick={() => advance(0)}>Replay reveal</button>
+                    {s.revealCount > 0 && (
+                      <button onClick={() => run({ action: "replay" })}>
+                        Replay reveal
+                      </button>
+                    )}
                   </>
                 )}
               </>
@@ -401,34 +420,47 @@ export default function Party({ admin = false }: { admin?: boolean }) {
           </section>
         ) : s.finished ? (
           <section className="paper">
-            <small>Final standings</small>
-            <h2>That’s a wrap!</h2>
-            {ranks}
-            {["done", "catches", "watched"].map((k, i) => {
-              const field = k as "done" | "catches" | "watched";
-              const high = Math.max(0, ...s.players.map((p) => p[field]));
-              return (
-                high > 0 && (
-                  <p key={k}>
-                    <b>
-                      {
-                        [
-                          "Most missions",
-                          "Best detective",
-                          "Most unsuspecting",
-                        ][i]
-                      }
-                    </b>
-                    <br />
-                    {s.players
-                      .filter((p) => p[field] === high)
-                      .map((p) => p.name)
-                      .join(", ")}{" "}
-                    · {high}
-                  </p>
-                )
-              );
-            })}
+            {s.revealIndex !== null ? (
+              <>
+                <small>The great reveal</small>
+                <h2>Watch the big screen</h2>
+                <p>
+                  Mission {s.revealIndex + 1} of {s.revealCount}. Past reveals
+                  appear below.
+                </p>
+              </>
+            ) : (
+              <>
+                <small>Final standings</small>
+                <h2>That’s a wrap!</h2>
+                {ranks}
+                {["done", "catches", "watched"].map((k, i) => {
+                  const field = k as "done" | "catches" | "watched";
+                  const high = Math.max(0, ...s.players.map((p) => p[field]));
+                  return (
+                    high > 0 && (
+                      <p key={k}>
+                        <b>
+                          {
+                            [
+                              "Most missions",
+                              "Best detective",
+                              "Most unsuspecting",
+                            ][i]
+                          }
+                        </b>
+                        <br />
+                        {s.players
+                          .filter((p) => p[field] === high)
+                          .map((p) => p.name)
+                          .join(", ")}{" "}
+                        · {high}
+                      </p>
+                    )
+                  );
+                })}
+              </>
+            )}
             {reveals.map((c) => (
               <details key={c.id}>
                 <summary>

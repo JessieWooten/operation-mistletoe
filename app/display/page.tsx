@@ -30,7 +30,7 @@ export default function Display() {
       setUrl(window.location.origin);
       void refresh();
     }, 0);
-    const timer = setInterval(refresh, 10000);
+    const timer = setInterval(refresh, 2000);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       closed = true;
@@ -43,6 +43,42 @@ export default function Display() {
   const split =
     players.length > 8 ? Math.ceil(players.length / 2) : players.length;
   const final = scores?.finished;
+  const reveal = scores?.reveal;
+  if (reveal)
+    return (
+      <main className={styles.screen}>
+        <div className={styles.top}>
+          <span>✦　The great reveal</span>
+          <span>{offline ? "Reconnecting…" : scores?.round}</span>
+        </div>
+        <article
+          key={reveal.number}
+          className={styles.reveal}
+          aria-live="polite"
+        >
+          <div className={styles.agent}>Agent {reveal.agent}</div>
+          <h1>{reveal.title}</h1>
+          <p>{reveal.description}</p>
+          <div className={styles.outcome}>
+            <strong>
+              {reveal.caught ? "Caught!" : "Mission accomplished"}
+            </strong>
+            {reveal.people.length > 0 && (
+              <div>
+                {reveal.caught ? "Caught by" : "Witnessed by"}{" "}
+                {reveal.people.join(", ")}
+              </div>
+            )}
+          </div>
+        </article>
+        <div className={styles.bottom}>
+          <span>Operation Mistletoe</span>
+          <span>
+            Mission {reveal.number} of {reveal.total}
+          </span>
+        </div>
+      </main>
+    );
   return (
     <main className={styles.screen}>
       <div className={styles.top}>

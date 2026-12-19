@@ -11,12 +11,14 @@ export type Game = {
   players: Player[];
   phase: string;
   finished: boolean;
+  revealIndex?: number | null;
   rounds: number;
 };
 export const initial = (): Game => ({
   players: [],
   phase: "Arrival",
   finished: false,
+  revealIndex: null,
   rounds: 2,
 });
 export type Command = {
@@ -39,6 +41,15 @@ function deal(g: Game, p: Player, points: number) {
   });
   return true;
 }
+function resultCount(g: Game) {
+  return g.players.reduce(
+    (count, p) =>
+      count +
+      p.cards.filter((c) => c.status === "completed" || c.status === "caught")
+        .length,
+    0,
+  );
+}
 export function mutate(
   g: Game,
   token: string,
@@ -47,8 +58,24 @@ export function mutate(
 ) {
   const p = g.players.find((x) => x.token === token);
   if (host) {
-    if (action === "end") {
+    if (action === "end" && !g.finished) {
+      g.revealIndex = resultCount(g) ? 0 : null;
       g.finished = true;
+      return;
+    }
+    if (g.finished && action === "nextReveal") {
+      if (g.revealIndex == null || id !== g.revealIndex)
+        return "The reveal moved. Refresh to continue.";
+      g.revealIndex = id + 1 < resultCount(g) ? id + 1 : null;
+      return;
+    }
+    if (
+      g.finished &&
+      action === "replay" &&
+      g.revealIndex == null &&
+      resultCount(g)
+    ) {
+      g.revealIndex = 0;
       return;
     }
     if (action === "reset") {
@@ -182,7 +209,18 @@ export function view(g: Game, token: string, host: boolean) {
       };
     })
     .sort((a, b) => b.score - a.score);
+  // Only release a card to guests once the host has moved past it on TV.
+  const index = g.finished ? (g.revealIndex ?? null) : null;
+  if (!host && index !== null) {
+    let released = index;
+    for (const player of players) {
+      player.cards = player.cards.slice(0, released);
+      released -= player.cards.length;
+    }
+  }
   return {
+    revealIndex: index,
+    revealCount: g.finished ? resultCount(g) : 0,
     players,
     me: g.players.find((x) => x.token === token)?.id,
     phase: g.phase,

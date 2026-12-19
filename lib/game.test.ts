@@ -56,7 +56,7 @@ test("witness validation, secrecy, duplicate and cooldown protection, catches an
   mutate(g, "A", false, { action: "end" });
   assert.equal(g.finished, false);
   mutate(g, "", true, { action: "end" });
-  assert.equal(view(g, "B", false).players[0].cards.length, 2);
+  assert.equal(view(g, "B", false).players[0].cards.length, 0);
   assert.ok(mutate(g, "A", false, { action: "skipped", id: a.cards[1].id }));
 });
 test("early skips cannot exhaust late guests' hands", () => {

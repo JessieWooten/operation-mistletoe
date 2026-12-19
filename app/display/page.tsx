@@ -123,7 +123,7 @@ export default function Display() {
       <main className={styles.screen}>
         <div className={styles.top}>
           <span>✦　North Pole Awards</span>
-          <span>{offline ? "Reconnecting…" : scores?.round}</span>
+          {offline && <span>Reconnecting…</span>}
         </div>
         <article
           className={styles.reveal}
@@ -157,7 +157,7 @@ export default function Display() {
       <main className={styles.screen}>
         <div className={styles.top}>
           <span>✦　The great reveal</span>
-          <span>{offline ? "Reconnecting…" : scores?.round}</span>
+          {offline && <span>Reconnecting…</span>}
         </div>
         <article
           key={reveal.kind === "mission" ? reveal.number : reveal.alias}
@@ -250,7 +250,6 @@ export default function Display() {
           </div>
         </section>
         <section className={styles.board}>
-          <div className={styles.round}>{scores?.round}</div>
           <h2>{final ? "Final standings" : "Leaderboard"}</h2>
           {players.length ? (
             <div className={styles.columns} ref={list}>
@@ -302,7 +301,7 @@ export default function Display() {
               <div aria-hidden="true">❄</div>
               {scores
                 ? final
-                  ? "No scores this round"
+                  ? "No scores yet"
                   : "Waiting for the first agent…"
                 : offline
                   ? "Trying to reconnect…"

@@ -177,7 +177,7 @@ test("no replacement leaves the player's card and free skip intact", () => {
     b.cards.push({ id: d.id, status: "completed", people: [] });
   const before = structuredClone(g);
   assert.match(
-    mutate(g, a.token, false, { action: "skipped", id: card.id }) ?? "",
+    String(mutate(g, a.token, false, { action: "skipped", id: card.id })),
     /No eligible replacement/,
   );
   assert.deepEqual(g, before);
@@ -246,4 +246,38 @@ test("a repeated skip earns one bonus only for completion and undo restores elig
     awards.some((x) => x.title === "Mission Impossible"),
     false,
   );
+});
+
+test("cooldown blocks only the same player's wins and expires at exactly two minutes", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1700000000000 });
+  const game = initial();
+  for (const value of ["A", "B"])
+    mutate(game, value, false, { action: "join", value });
+  const [a, b] = game.players;
+  const win = (n: number) =>
+    mutate(game, "A", false, {
+      action: "completed",
+      id: a.cards[n].id,
+      people: [b.id],
+    });
+  assert.equal(win(0), undefined);
+  const before = structuredClone(game);
+  assert.deepEqual(win(1), { retryAfterMs: 120000 });
+  assert.deepEqual(game, before);
+  assert.equal(
+    mutate(game, "B", false, {
+      action: "completed",
+      id: b.cards[0].id,
+      people: [a.id],
+    }),
+    undefined,
+  );
+  assert.equal(
+    mutate(game, "A", false, { action: "skipped", id: a.cards[2].id }),
+    undefined,
+  );
+  t.mock.timers.tick(119999);
+  assert.deepEqual(win(1), { retryAfterMs: 1 });
+  t.mock.timers.tick(1);
+  assert.equal(win(1), undefined);
 });

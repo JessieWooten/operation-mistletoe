@@ -54,7 +54,9 @@ async function connect() {
   };
 }
 let connection: ReturnType<typeof connect> | undefined;
-export async function update(change?: (g: Game) => string | undefined) {
+export async function update(
+  change?: (g: Game) => string | { retryAfterMs: number } | undefined,
+) {
   const db = await (connection ??= connect().catch((e) => {
     connection = undefined;
     throw e;

@@ -1,3 +1,4 @@
+import { cooldownMinutes } from "./timing.ts";
 import { identities, assignIdentities } from "./identities.ts";
 import { deck } from "./deck.ts";
 export type Card = {
@@ -262,13 +263,14 @@ export function mutate(
     (action === "caught" && people.length !== 1)
   )
     return "Choose another guest.";
-  if (
-    action === "completed" &&
-    p.cards.some(
-      (c) => c.status === "completed" && Date.now() - (c.at ?? 0) < 300000,
-    )
-  )
-    return "Wait five minutes between successful missions.";
+  if (action === "completed") {
+    const last = Math.max(
+      0,
+      ...p.cards.filter((c) => c.status === "completed").map((c) => c.at ?? 0),
+    );
+    const retryAfterMs = last + cooldownMinutes * 60_000 - Date.now();
+    if (last && retryAfterMs > 0) return { retryAfterMs };
+  }
   const { free, replace } = resolution(g, p, card, action === "skipped");
   if (action === "skipped" && value && value !== (free ? "free" : "paid"))
     return "Your skip allowance changed. Refresh and confirm again.";

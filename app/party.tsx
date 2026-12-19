@@ -3,8 +3,51 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import type { PartyState as State, Move as Command } from "@/lib/rounds";
 import { DecodedName } from "./decoded-name";
+import { cooldownMinutes } from "@/lib/timing";
 import { play } from "./actions";
 const levels = ["", "Easy", "Medium", "Hard"];
+function Cooldown({ delay, dismiss }: { delay: number; dismiss: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [seconds, setSeconds] = useState(Math.ceil(delay / 1000));
+  useEffect(() => {
+    dialog.current?.showModal();
+    const end = Date.now() + delay;
+    const timer = setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      setSeconds(remaining);
+      if (!remaining) clearInterval(timer);
+    }, 250);
+    return () => clearInterval(timer);
+  }, [delay]);
+  return (
+    <dialog
+      className="paper cooldown"
+      ref={dialog}
+      aria-labelledby="cooldown-title"
+      onClose={dismiss}
+    >
+      <small>Mission not submitted</small>
+      <h2 id="cooldown-title">
+        {seconds ? "Mission cooldown" : "Ready to submit"}
+      </h2>
+      <p>
+        Allow {cooldownMinutes} minutes between successful missions. Your
+        witnesses are still selected.
+      </p>
+      <div role="timer">
+        {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
+      </div>
+      <p>
+        {seconds
+          ? "Confirm again when the timer reaches zero."
+          : "Return to your mission and confirm again."}
+      </p>
+      <form method="dialog">
+        <button className="red">Back to mission</button>
+      </form>
+    </dialog>
+  );
+}
 export default function Party({ admin = false }: { admin?: boolean }) {
   const [s, set] = useState<State>(),
     [error, warn] = useState(""),
@@ -14,6 +57,7 @@ export default function Party({ admin = false }: { admin?: boolean }) {
     [mode, choose] = useState("");
   const [ready, loaded] = useState(false),
     [url, link] = useState("");
+  const [delay, setDelay] = useState(0);
   const briefing = useRef<HTMLDialogElement>(null);
   const pending = useRef(false);
   const revision = useRef<string | undefined>(undefined);
@@ -29,10 +73,12 @@ export default function Party({ admin = false }: { admin?: boolean }) {
       try {
         const r = await play({ ...cmd, revision: revision.current }, admin);
         if (r.error) {
-          warn(r.error);
+          if (typeof r.error === "object") setDelay(r.error.retryAfterMs);
+          else warn(r.error);
           return;
         }
         if (r.state?.revision !== revision.current) {
+          setDelay(0);
           revision.current = r.state?.revision;
 
           show("Missions");
@@ -41,6 +87,7 @@ export default function Party({ admin = false }: { admin?: boolean }) {
           warn("");
         }
         set(r.state);
+        if (r.state?.finished || !r.state?.me) setDelay(0);
         if (cmd.action === "join" && r.state?.me && !r.state.finished) {
           briefing.current?.showModal();
         } else if (!r.state?.me || r.state.finished) {
@@ -71,6 +118,7 @@ export default function Party({ admin = false }: { admin?: boolean }) {
     };
     const hide = () => {
       if (document.hidden) {
+        setDelay(0);
         pick(undefined);
         choose("");
         show("Missions");
@@ -127,7 +175,7 @@ export default function Party({ admin = false }: { admin?: boolean }) {
         </p>
         <p>
           Earn <b>+1 skip bonus</b> for completing a mission another agent
-          skipped. Wait <b>5 minutes</b> between wins.
+          skipped. Wait <b>{cooldownMinutes} minutes</b> between wins.
         </p>
       </li>
       <li>
@@ -144,7 +192,7 @@ export default function Party({ admin = false }: { admin?: boolean }) {
         <h3>Attempts & skips</h3>
         <p>
           {s?.rounds === 1 ? "One attempt" : "Two attempts"} per difficulty. You
-          get <b>one free skip per round</b>. Use it on any difficulty. Later
+          get <b>one free skip tonight</b>. Use it on any difficulty. Later
           skips cost one attempt at that difficulty. If attempts remain, you’ll
           get a new mission at the same difficulty.
         </p>
@@ -175,11 +223,7 @@ export default function Party({ admin = false }: { admin?: boolean }) {
           </button>
         </aside>
       )}
-      {s && (
-        <p>
-          Current round · <b>{s.roundName}</b>
-        </p>
-      )}
+      {delay > 0 && <Cooldown delay={delay} dismiss={() => setDelay(0)} />}
       <fieldset key={s?.revision} disabled={busy}>
         {!ready ? (
           <p>Checking in…</p>
@@ -254,57 +298,6 @@ export default function Party({ admin = false }: { admin?: boolean }) {
             >
               Open QR code and leaderboard ↗
             </a>
-            <details>
-              <summary>Manage rounds</summary>
-              <p>
-                Everyone follows the same QR code. Starting a round saves this
-                one and gives everyone a fresh deck and scores. Players join
-                again.
-              </p>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const value = String(
-                    new FormData(e.currentTarget).get("round"),
-                  ).trim();
-                  if (
-                    confirm(
-                      "Start “" +
-                        value +
-                        "” for everyone and save the current round?",
-                    )
-                  )
-                    run({ action: "startRound", value });
-                }}
-              >
-                <label>
-                  New round name
-                  <input
-                    required
-                    name="round"
-                    maxLength={32}
-                    placeholder="Practice or Christmas party"
-                  />
-                </label>
-                <button className="red">Start new round</button>
-              </form>
-              {s.saved.length > 0 && <small>Saved rounds</small>}
-              {s.saved.map((r) => (
-                <button
-                  key={r.name}
-                  onClick={() =>
-                    confirm(
-                      "Switch everyone to “" +
-                        r.name +
-                        "”? The current round will be saved.",
-                    ) && run({ action: "switchRound", value: r.name })
-                  }
-                >
-                  Switch to {r.name} · {r.count} players
-                  {r.finished ? " · Finished" : ""}
-                </button>
-              ))}
-            </details>
             {!s.finished ? (
               <>
                 <p>
@@ -467,9 +460,8 @@ export default function Party({ admin = false }: { admin?: boolean }) {
               <summary>Reset game</summary>
               <p>
                 Permanently remove all {s.players.length} players, missions and
-                scores from “{s.roundName}”? This restores all 108 cards, the
-                Arrival phase and two attempts per tier. Saved rounds stay
-                intact.
+                scores from this game? This restores all 108 cards, the Arrival
+                phase and two attempts per tier.
               </p>
               <form
                 onSubmit={(event) => {
@@ -491,7 +483,7 @@ export default function Party({ admin = false }: { admin?: boolean }) {
                   />
                 </label>
                 <button className="red" type="submit">
-                  Reset current round
+                  Confirm reset
                 </button>
               </form>
             </details>
@@ -601,7 +593,19 @@ export default function Party({ admin = false }: { admin?: boolean }) {
                     ))}
                 </section>
               ) : card ? (
-                <section className="paper">
+                <section className="paper mission-card">
+                  <button
+                    type="button"
+                    className="mission-close"
+                    aria-label="Close mission"
+                    onClick={() => {
+                      pick(undefined);
+                      choose("");
+                      warn("");
+                    }}
+                  >
+                    ×
+                  </button>
                   <small>
                     {levels[card.points]} · {card.value}{" "}
                     {card.value === 1 ? "pt" : "pts"}
@@ -609,14 +613,6 @@ export default function Party({ admin = false }: { admin?: boolean }) {
                   </small>
                   <h2>{card.title}</h2>
                   <p>{card.description}</p>
-                  <button
-                    onClick={() => {
-                      pick(undefined);
-                      choose("");
-                    }}
-                  >
-                    Hide mission
-                  </button>
                   {!mode ? (
                     <>
                       <button
@@ -658,9 +654,9 @@ export default function Party({ admin = false }: { admin?: boolean }) {
                         {mode === "skipped" ? (
                           card.skip?.free ? (
                             <>
-                              This is your <b>one free skip</b> this round.
-                              You’ll get another {levels[card.points]} mission
-                              without using an attempt.
+                              This is your <b>one free skip</b> tonight. You’ll
+                              get another {levels[card.points]} mission without
+                              using an attempt.
                             </>
                           ) : card.skip?.replace ? (
                             <>

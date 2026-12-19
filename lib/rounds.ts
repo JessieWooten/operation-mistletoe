@@ -29,7 +29,7 @@ export function applyMove(
   cmd: Move,
 ) {
   if (cmd.revision !== (data.revision ?? "original"))
-    return "The round changed. Refresh to see the current game.";
+    return "The game changed. Refresh to continue.";
   if (cmd.action === "startRound" || cmd.action === "switchRound") {
     if (!host) return "Host access required.";
     const active = current(data);

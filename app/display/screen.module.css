@@ -8,8 +8,7 @@
   align-items: center;
 }
 .top,
-.bottom,
-.round {
+.bottom {
   font: 700 clamp(13px, 1.15vw, 24px) system-ui;
   letter-spacing: 0.1em;
   color: var(--gold);

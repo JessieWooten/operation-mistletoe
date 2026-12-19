@@ -119,6 +119,8 @@ test("public display only returns ranked names and points even after reveal", ()
   data.finished = true;
   assert.deepEqual(scoreboard(data), {
     reveal: undefined,
+    award: undefined,
+    activity: undefined,
     round: "Round 1",
     finished: true,
     players: [
@@ -161,9 +163,48 @@ test("TV shows one card, phones get only previous cards, host advances exactly o
   host("nextReveal", 1);
   assert.equal(guest().length, 2);
   assert.equal(scoreboard(data).reveal, undefined);
+  assert.equal(scoreboard(data).award?.title, "Silent Night");
+  assert.equal(partyView(data, "Kit", false).awards.length, 0);
+  assert.ok(mutate(data, "Kit", false, { action: "nextAward", id: 0 }));
+  assert.ok(host("nextAward", 1));
+  for (let i = 0; i < 7; i++) {
+    assert.equal(scoreboard(data).award?.number, i + 1);
+    assert.equal(host("nextAward", i), undefined);
+  }
+  assert.equal(scoreboard(data).award, undefined);
+  assert.equal(partyView(data, "Kit", false).awards.length, 7);
   host("replay");
   assert.equal(scoreboard(data).reveal?.number, 1);
   mutate(data, "", true, { action: "reset", value: "RESET" });
   host("end");
   assert.equal(scoreboard(data).reveal, undefined);
+});
+test("awards share ties, skip empty categories, and survive switching rounds", () => {
+  const data: PartyData = initial();
+  for (const value of ["Jo", "Kit"])
+    mutate(data, value, false, { action: "join", value });
+  for (const p of data.players)
+    mutate(data, p.token, false, {
+      action: "completed",
+      id: p.cards[0].id,
+      people: [data.players.find((x) => x !== p)!.id],
+    });
+  assert.equal(scoreboard(data).activity?.completed, 2);
+  assert.equal(scoreboard(data).award, undefined);
+  mutate(data, "", true, { action: "end" });
+  for (const id of [0, 1]) mutate(data, "", true, { action: "nextReveal", id });
+  assert.equal(scoreboard(data).award?.total, 4);
+  assert.deepEqual(scoreboard(data).award?.winners, ["Jo", "Kit"]);
+  applyMove(data, "", true, {
+    revision: "original",
+    action: "startRound",
+    value: "Party",
+  });
+  assert.equal(scoreboard(data).award, undefined);
+  applyMove(data, "", true, {
+    revision: data.revision,
+    action: "switchRound",
+    value: "Round 1",
+  });
+  assert.equal(scoreboard(data).award?.number, 1);
 });

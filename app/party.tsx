@@ -57,7 +57,7 @@ export default function Party({ admin = false }: { admin?: boolean }) {
     },
     [admin],
   );
-  const revealing = s?.revealIndex != null;
+  const revealing = s?.revealIndex != null || s?.awardIndex != null;
   useEffect(() => {
     const refresh = () => {
       if (!document.hidden) void run({ action: "read" });
@@ -90,6 +90,7 @@ export default function Party({ admin = false }: { admin?: boolean }) {
   const reveals = all.filter(
     (c) => c.status === "completed" || c.status === "caught",
   );
+  const award = s?.awardIndex == null ? undefined : s.awards[s.awardIndex];
   const reveal = s?.revealIndex == null ? undefined : reveals[s.revealIndex];
   const card = me?.cards.find((c) => c.id === id && c.status === "active");
   const ranks = s?.players.map((p, i) => (
@@ -344,7 +345,31 @@ export default function Party({ admin = false }: { admin?: boolean }) {
             ) : (
               <>
                 <small>The great reveal</small>
-                {reveal ? (
+                {award ? (
+                  <>
+                    <small>
+                      Award {(s.awardIndex ?? 0) + 1} of {s.awardCount}
+                    </small>
+                    <h2>{award.title}</h2>
+                    <p>{award.winners.join(", ")}</p>
+                    <p>
+                      {award.description} · {award.value}
+                    </p>
+                    <button
+                      className="red"
+                      onClick={() =>
+                        run({
+                          action: "nextAward",
+                          id: s.awardIndex ?? undefined,
+                        })
+                      }
+                    >
+                      {s.awardIndex === s.awardCount - 1
+                        ? "Show final standings"
+                        : "Next award →"}
+                    </button>
+                  </>
+                ) : reveal ? (
                   <>
                     <h2>
                       {reveal.agent} · {reveal.title}
@@ -368,7 +393,7 @@ export default function Party({ admin = false }: { admin?: boolean }) {
                       }
                     >
                       {s.revealIndex === s.revealCount - 1
-                        ? "Show final standings"
+                        ? "Begin awards"
                         : "Next →"}
                     </button>
                   </>
@@ -429,38 +454,30 @@ export default function Party({ admin = false }: { admin?: boolean }) {
                   appear below.
                 </p>
               </>
+            ) : s.awardIndex !== null ? (
+              <>
+                <small>Awards ceremony</small>
+                <h2>Watch the big screen</h2>
+                <p>
+                  Award {s.awardIndex + 1} of {s.awardCount}
+                </p>
+              </>
             ) : (
               <>
                 <small>Final standings</small>
                 <h2>That’s a wrap!</h2>
                 {ranks}
-                {["done", "catches", "watched"].map((k, i) => {
-                  const field = k as "done" | "catches" | "watched";
-                  const high = Math.max(0, ...s.players.map((p) => p[field]));
-                  return (
-                    high > 0 && (
-                      <p key={k}>
-                        <b>
-                          {
-                            [
-                              "Most missions",
-                              "Best detective",
-                              "Most unsuspecting",
-                            ][i]
-                          }
-                        </b>
-                        <br />
-                        {s.players
-                          .filter((p) => p[field] === high)
-                          .map((p) => p.name)
-                          .join(", ")}{" "}
-                        · {high}
-                      </p>
-                    )
-                  );
-                })}
               </>
             )}
+            {s.awards.map((a) => (
+              <p key={a.title}>
+                <b>{a.title}</b>
+                <br />
+                {a.winners.join(", ")}
+                <br />
+                {a.description} · {a.value}
+              </p>
+            ))}
             {reveals.map((c) => (
               <details key={c.id}>
                 <summary>

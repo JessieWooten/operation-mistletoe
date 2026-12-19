@@ -11,6 +11,7 @@ export type Game = {
   players: Player[];
   phase: string;
   finished: boolean;
+  awardIndex?: number | null;
   revealIndex?: number | null;
   rounds: number;
 };
@@ -18,6 +19,7 @@ export const initial = (): Game => ({
   players: [],
   phase: "Arrival",
   finished: false,
+  awardIndex: null,
   revealIndex: null,
   rounds: 2,
 });
@@ -50,6 +52,58 @@ function resultCount(g: Game) {
     0,
   );
 }
+function awards(g: Game) {
+  const cards = g.players.flatMap((p) => p.cards);
+  const stats = g.players.map((p) => {
+    const wins = p.cards.filter((c) => c.status === "completed");
+    const caught = p.cards.filter((c) => c.status === "caught").length;
+    const catches = cards.filter(
+      (c) => c.status === "caught" && c.people.includes(p.id),
+    ).length;
+    return {
+      name: p.name,
+      silent: caught ? 0 : wins.length,
+      catches,
+      caught,
+      witnessed: cards.filter(
+        (c) => c.status === "completed" && c.people.includes(p.id),
+      ).length,
+      hard: wins.filter((c) => deck[c.id].points === 3).length,
+      unique: new Set(wins.flatMap((c) => c.people)).size,
+      points: catches + wins.reduce((sum, c) => sum + deck[c.id].points, 0),
+    };
+  });
+  const categories = [
+    [
+      "silent",
+      "Silent Night",
+      "Missions completed without ever getting caught",
+    ],
+    ["catches", "The Grinch", "Agents caught, counting repeat catches"],
+    ["witnessed", "Rudolph", "Missions witnessed"],
+    ["caught", "Blown Cover", "Times caught"],
+    ["hard", "Mission Impossible", "Hard missions completed"],
+    [
+      "unique",
+      "Social Butterfly",
+      "Different witnesses to successful missions",
+    ],
+    ["points", "Santa’s Most Valuable Agent", "Total points"],
+  ] as const;
+  return categories.flatMap(([key, title, description]) => {
+    const value = Math.max(0, ...stats.map((p) => p[key]));
+    return value
+      ? [
+          {
+            title,
+            description,
+            value,
+            winners: stats.filter((p) => p[key] === value).map((p) => p.name),
+          },
+        ]
+      : [];
+  });
+}
 export function mutate(
   g: Game,
   token: string,
@@ -67,10 +121,18 @@ export function mutate(
       if (g.revealIndex == null || id !== g.revealIndex)
         return "The reveal moved. Refresh to continue.";
       g.revealIndex = id + 1 < resultCount(g) ? id + 1 : null;
+      if (g.revealIndex === null && awards(g).length) g.awardIndex = 0;
+      return;
+    }
+    if (g.finished && action === "nextAward") {
+      if (g.awardIndex == null || id !== g.awardIndex)
+        return "Awards changed. Refresh to continue.";
+      g.awardIndex = id + 1 < awards(g).length ? id + 1 : null;
       return;
     }
     if (
       g.finished &&
+      g.awardIndex == null &&
       action === "replay" &&
       g.revealIndex == null &&
       resultCount(g)
@@ -218,7 +280,17 @@ export function view(g: Game, token: string, host: boolean) {
       released -= player.cards.length;
     }
   }
+  const results = g.finished ? awards(g) : [];
+  const awardIndex = g.awardIndex ?? null;
   return {
+    awardIndex,
+    awardCount: results.length,
+    awards:
+      index !== null
+        ? []
+        : awardIndex === null
+          ? results
+          : results.slice(0, awardIndex + Number(host)),
     revealIndex: index,
     revealCount: g.finished ? resultCount(g) : 0,
     players,

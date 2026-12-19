@@ -225,3 +225,37 @@
     animation: none;
   }
 }
+.columns .gained {
+  background: linear-gradient(90deg, #efcf8840, transparent);
+  color: var(--gold);
+}
+.bonus {
+  color: var(--pine);
+  background: var(--gold);
+  border-radius: 1em;
+  font-size: 0.7em;
+  padding: 0.1em 0.5em;
+  margin-left: auto;
+  animation: unseal 0.4s both;
+}
+.columns .bonus + b {
+  margin-left: 0;
+}
+.notice {
+  color: var(--paper);
+  animation: unseal 0.4s both;
+}
+.outcome .winner {
+  font: bold clamp(26px, 6vh, 86px) Georgia;
+  text-transform: none;
+}
+.outcome .many {
+  font: bold clamp(17px, 3vh, 38px) Georgia;
+  text-transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bonus,
+  .notice {
+    animation: none;
+  }
+}

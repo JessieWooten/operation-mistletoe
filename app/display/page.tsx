@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useLayoutEffect, useRef } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { readScores } from "../actions";
 import styles from "./screen.module.css";
@@ -8,17 +8,88 @@ export default function Display() {
   const [url, setUrl] = useState("");
   const [scores, setScores] =
     useState<Awaited<ReturnType<typeof readScores>>>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const [event, notify] = useState<{
+    text: string;
+    gains: Map<string, number>;
+    key: number;
+  }>();
+  const positions = useRef(new Map<string, DOMRect>());
+  useLayoutEffect(() => {
+    const previous = positions.current;
+    positions.current = new Map();
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    list.current?.querySelectorAll("li").forEach((row) => {
+      const name = row.dataset.agent!;
+      const rect = row.getBoundingClientRect();
+      positions.current.set(name, rect);
+      const old = previous.get(name);
+      if (old && (old.top !== rect.top || old.left !== rect.left)) {
+        row.animate(
+          [
+            {
+              transform:
+                "translate(" +
+                (old.left - rect.left) +
+                "px," +
+                (old.top - rect.top) +
+                "px)",
+            },
+            { transform: "none" },
+          ],
+          { duration: 680, easing: "ease-out" },
+        );
+      }
+    });
+  }, [scores]);
   const [offline, setOffline] = useState(false);
   useEffect(() => {
     let closed = false,
       busy = false;
+    let last: typeof scores = null;
+    let clear: ReturnType<typeof setTimeout>;
     async function refresh() {
       if (document.hidden || busy) return;
       busy = true;
       try {
         const next = await readScores();
         if (closed) return;
-        if (next) setScores(next);
+        if (next) {
+          if (
+            last?.activity &&
+            next.activity &&
+            last.activity.revision === next.activity.revision
+          ) {
+            const old = last.activity,
+              now = next.activity;
+            const prior = new Map(last.players.map((p) => [p.name, p.score]));
+            const gains = new Map(
+              next.players.map((p) => [
+                p.name,
+                p.score - (prior.get(p.name) ?? 0),
+              ]),
+            );
+            const leader = next.players[0];
+            const text =
+              now.hard > old.hard
+                ? "An agent completed a hard mission!"
+                : now.caught > old.caught
+                  ? "An agent got caught!"
+                  : now.completed > old.completed
+                    ? leader?.name !== last.players[0]?.name &&
+                      leader.score > next.players[1]?.score
+                      ? "Someone took the lead!"
+                      : "Mission accomplished!"
+                    : "";
+            if (text) {
+              clearTimeout(clear);
+              notify({ text, gains, key: Date.now() });
+              clear = setTimeout(() => notify(undefined), 4500);
+            }
+          } else notify(undefined);
+          last = next;
+          setScores(next);
+        }
         setOffline(!next);
       } catch {
         if (!closed) setOffline(true);
@@ -35,6 +106,7 @@ export default function Display() {
     return () => {
       closed = true;
       clearTimeout(start);
+      clearTimeout(clear);
       clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
@@ -44,6 +116,41 @@ export default function Display() {
     players.length > 8 ? Math.ceil(players.length / 2) : players.length;
   const final = scores?.finished;
   const reveal = scores?.reveal;
+  const award = scores?.award;
+  if (award)
+    return (
+      <main className={styles.screen}>
+        <div className={styles.top}>
+          <span>✦　North Pole Awards</span>
+          <span>{offline ? "Reconnecting…" : scores?.round}</span>
+        </div>
+        <article
+          className={styles.reveal}
+          key={award.number}
+          aria-live="polite"
+        >
+          <div className={styles.agent}>✦　♛　✦</div>
+          <h1>{award.title}</h1>
+          <p>{award.description}</p>
+          <div className={styles.outcome}>
+            <strong
+              className={award.winners.length > 4 ? styles.many : styles.winner}
+            >
+              {award.winners.join(", ")}
+            </strong>
+            <div>
+              {award.value} {award.winners.length > 1 ? "each" : ""}
+            </div>
+          </div>
+        </article>
+        <div className={styles.bottom}>
+          <span>Operation Mistletoe</span>
+          <span>
+            Award {award.number} of {award.total}
+          </span>
+        </div>
+      </main>
+    );
   if (reveal)
     return (
       <main className={styles.screen}>
@@ -128,7 +235,7 @@ export default function Display() {
           <div className={styles.round}>{scores?.round}</div>
           <h2>{final ? "Final standings" : "Leaderboard"}</h2>
           {players.length ? (
-            <div className={styles.columns}>
+            <div className={styles.columns} ref={list}>
               {[0, split]
                 .filter((start) => start < players.length)
                 .map((start) => (
@@ -139,9 +246,25 @@ export default function Display() {
                         const rank =
                           players.findIndex((p) => p.score === score) + 1;
                         return (
-                          <li key={name} value={start + i + 1}>
-                            <span className={styles.rank}>{rank}</span>
+                          <li
+                            key={name}
+                            data-agent={name}
+                            value={start + i + 1}
+                            className={
+                              (event?.gains.get(name) ?? 0) > 0
+                                ? styles.gained
+                                : undefined
+                            }
+                          >
+                            <span className={styles.rank}>
+                              {rank === 1 && score > 0 ? "♛" : rank}
+                            </span>
                             <span className={styles.name}>{name}</span>
+                            {(event?.gains.get(name) ?? 0) > 0 && (
+                              <span key={event?.key} className={styles.bonus}>
+                                +{event?.gains.get(name)}
+                              </span>
+                            )}
                             <b>{score}</b>
                           </li>
                         );
@@ -167,7 +290,13 @@ export default function Display() {
         <span>
           {players.length} {players.length === 1 ? "agent" : "agents"}
         </span>
-        <span>Easy　+1　　Medium　+2　　Hard　+3　　Catch　+1</span>
+        {event ? (
+          <span className={styles.notice} role="status" key={event.key}>
+            {event.text}
+          </span>
+        ) : (
+          <span>Easy　+1　　Medium　+2　　Hard　+3　　Catch　+1</span>
+        )}
       </div>
     </main>
   );

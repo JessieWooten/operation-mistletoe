@@ -13,6 +13,7 @@ export default function Party({ admin = false }: { admin?: boolean }) {
     [mode, choose] = useState("");
   const [ready, loaded] = useState(false),
     [url, link] = useState("");
+  const briefing = useRef<HTMLDialogElement>(null);
   const pending = useRef(false);
   const revision = useRef<string | undefined>(undefined);
   const run = useCallback(
@@ -39,6 +40,11 @@ export default function Party({ admin = false }: { admin?: boolean }) {
           warn("");
         }
         set(r.state);
+        if (cmd.action === "join" && r.state?.me && !r.state.finished) {
+          briefing.current?.showModal();
+        } else if (!r.state?.me || r.state.finished) {
+          briefing.current?.close();
+        }
         if (!read) {
           pick(undefined);
           choose("");
@@ -101,9 +107,8 @@ export default function Party({ admin = false }: { admin?: boolean }) {
       <span>{p.score} pts</span>
     </div>
   ));
-  const rules = (
-    <details>
-      <summary>How to play</summary>
+  const instructions = (
+    <>
       <p>
         Open a seal to read a secret task. Try all three in any order. Finish
         before the final gift opens. Each tier allows {s?.rounds ?? 2} attempts.
@@ -118,6 +123,12 @@ export default function Party({ admin = false }: { admin?: boolean }) {
         they finish. Two guesses per person, on the honor system. If caught,
         record who guessed it. They earn one point.
       </p>
+    </>
+  );
+  const rules = (
+    <details>
+      <summary>How to play</summary>
+      {instructions}
     </details>
   );
   return (
@@ -651,6 +662,22 @@ export default function Party({ admin = false }: { admin?: boolean }) {
           )
         )}
       </fieldset>
+      {!admin && (
+        <dialog
+          ref={briefing}
+          className="paper briefing"
+          aria-labelledby="briefing-title"
+        >
+          <small>✦ Agent briefing ✦</small>
+          <h2 id="briefing-title">How to play</h2>
+          <div className="instructions" tabIndex={0}>
+            {instructions}
+          </div>
+          <form method="dialog">
+            <button className="red">Got it, show my missions</button>
+          </form>
+        </dialog>
+      )}
       <footer>❄ &nbsp; Operation Mistletoe &nbsp; ❄</footer>
     </main>
   );

@@ -249,3 +249,32 @@ aside {
     height: auto;
   }
 }
+
+.briefing {
+  width: min(92vw, 430px);
+  max-height: 90dvh;
+  border: 0;
+  padding: 24px;
+  text-align: center;
+}
+.briefing[open] {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+.briefing::backdrop {
+  background: #031d19d9;
+}
+body:has(.briefing[open]) {
+  overflow: hidden;
+}
+.instructions {
+  text-align: left;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.instructions p {
+  font:
+    17px/1.4 Georgia,
+    serif;
+  margin: 0 0 14px;
+}

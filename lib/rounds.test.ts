@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { initial, mutate } from "./game.ts";
-import { applyMove, partyView, type PartyData } from "./rounds.ts";
+import { applyMove, partyView, scoreboard, type PartyData } from "./rounds.ts";
 
 test("a legacy game survives a new round, stale submissions and a switch back", () => {
   let data: PartyData = initial();
@@ -105,4 +105,24 @@ test("only a confirmed host reset clears live play and invalidates old submissio
   assert.equal(applyMove(data, "Sam", false, join), undefined);
   assert.ok(applyMove(data, "", true, reset));
   assert.equal(data.players.length, 1);
+});
+
+test("public display only returns ranked names and points even after reveal", () => {
+  const data: PartyData = initial();
+  for (const value of ["Jo", "Kit"])
+    mutate(data, value, false, { action: "join", value });
+  mutate(data, "Kit", false, {
+    action: "completed",
+    id: data.players[1].cards[2].id,
+    people: [data.players[0].id],
+  });
+  data.finished = true;
+  assert.deepEqual(scoreboard(data), {
+    round: "Round 1",
+    finished: true,
+    players: [
+      { name: "Kit", score: 3 },
+      { name: "Jo", score: 0 },
+    ],
+  });
 });

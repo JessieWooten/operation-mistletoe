@@ -202,6 +202,14 @@ export default function Party({ admin = false }: { admin?: boolean }) {
         ) : admin ? (
           <section className="paper">
             <h2>Mission Control</h2>
+            <a
+              style={{ color: "var(--pine)", fontWeight: 700 }}
+              href="/display"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Open QR code and leaderboard ↗
+            </a>
             <details>
               <summary>Manage rounds</summary>
               <p>

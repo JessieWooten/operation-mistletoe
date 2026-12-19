@@ -71,3 +71,13 @@ export function partyView(data: PartyData, token: string, host: boolean) {
   };
 }
 export type PartyState = ReturnType<typeof partyView>;
+
+// Project only public fields, even after the reveal or on a host's device.
+export function scoreboard(data: PartyData) {
+  const { players } = view(data, "", false);
+  return {
+    round: data.roundName ?? "Round 1",
+    finished: data.finished,
+    players: players.map(({ name, score }) => ({ name, score })),
+  };
+}

@@ -2,7 +2,7 @@
 import { cookies } from "next/headers";
 import { createHash, randomUUID } from "node:crypto";
 import { update } from "@/lib/store";
-import { applyMove, partyView, type Move } from "@/lib/rounds";
+import { applyMove, partyView, scoreboard, type Move } from "@/lib/rounds";
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 export async function play(cmd: Move, admin = false) {
   try {
@@ -40,5 +40,14 @@ export async function play(cmd: Move, admin = false) {
       error:
         "Couldn’t reach party storage. Check the connection and try again.",
     };
+  }
+}
+
+export async function readScores() {
+  try {
+    const { body } = await update();
+    return body ? scoreboard(body) : null;
+  } catch {
+    return null;
   }
 }
